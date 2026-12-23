@@ -230,7 +230,7 @@ DOMAIN ERROR
       ⍝ fully and safely unwound) -- catching it one frame early here
       ⍝ just short-circuited that.
       ⍝
-      ⍝ )OFF/)CLEAR/)SAVE themselves can't be exercised for real in this
+      ⍝ )OFF/)CLEAR themselves can't be exercised for real in this
       ⍝ shared-process test suite (they would end or corrupt the *whole*
       ⍝ test3 run, not just this file) -- verified live instead, outside
       ⍝ the harness: ')OFF' ⎕EA '1÷0' (B failing) cleanly exits the
@@ -245,19 +245,15 @@ DOMAIN ERROR
       ⍝
       ⍝ Blake's original report also claimed )SAVE from within ⎕EA
       ⍝ persists a phantom transient SI frame into the saved workspace
-      ⍝ (Bugs30 #25 reappearing). Re-verified live (2026-10-02): a real
-      ⍝ ')SAVE ...' ⎕EA '1÷0' followed by )CLEAR/)LOAD/)SI DOES show a
-      ⍝ nameless "*" )SI entry -- but so does a PLAIN ⍎')SAVE ...' at
-      ⍝ top level, with no ⎕EA/⎕EB involved at all (an earlier version
-      ⍝ of this comment claimed the ⎕EA case came back clean; it no
-      ⍝ longer does). The saved "*" is the invoking statement's own
-      ⍝ )SI frame, so it belongs to Command.cc's/)SAVE's own frame
-      ⍝ handling, not to this ticket; per the user, if it's ever
-      ⍝ addressed it should be by having )SAVE ignore its own invoking
-      ⍝ )SI frame, not by anything here.
+      ⍝ (Bugs30 #25 reappearing). It did, but so did a plain ⍎')SAVE ...'
+      ⍝ (the "*" entry of the statement that executed it). Since
+      ⍝ 2026-12-03, ⍎ refuses )SAVE and )DUMP (in A and B alike, since A
+      ⍝ is executed like a plain ⍎A) with a DOMAIN ERROR: the statement
+      ⍝ that executes them is running and could not be restored by )LOAD.
+      ⍝ See the test after )SIC below.
       ⍝
       ⍝ )SIC is on the same guarded-command list (Bif_F1_EXECUTE.cc) as
-      ⍝ )OFF/)CLEAR/)SAVE, goes through the identical E_COMMAND_PUSHED
+      ⍝ )OFF/)CLEAR, goes through the identical E_COMMAND_PUSHED
       ⍝ path, but -- run here from an already-empty )SI -- has no
       ⍝ visible effect of its own either way, making it safe to run
       ⍝ for real inside this shared-process suite. Its only job here is
@@ -274,6 +270,26 @@ OK      - no stale functions
 OK      - no stale values
 OK      - no stale indices
 OK      - no duplicate parents
+
+      ⍝ )SAVE is only allowed in immediate execution, also in A
+      ')SAVE QUAD_EA_SAVE' ⎕EA '1÷0'
+DOMAIN ERROR+
+      ')SAVE QUAD_EA_SAVE' ⎕EA '1÷0'
+      ^
+
+
+      )MORE
+)SAVE is only allowed in immediate execution (the statement that executes it could not be restored by )LOAD)
+
+
+      ⎕EC ')SAVE QUAD_EA_SAVE'
+ 0  5 4  DOMAIN ERROR                   
+               ⎕EC ')SAVE QUAD_EA_SAVE' 
+               ^                        
+
+
+      )SIC
+
 
       ⍝ ==================================
 

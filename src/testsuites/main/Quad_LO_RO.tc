@@ -1,0 +1,193 @@
+⍝ Quad_LO_RO.tc
+⍝ ----------------------------------
+⍝ ⎕LO and ⎕RO: the left and right operand of the operator of the failed
+⍝ phrase. A function operand reads as its name and is assigned the function
+⍝ named by a string, a value operand works like ⎕L and ⎕R.
+⍝
+      )SIC
+
+
+      ⍝ B. A D B: the operands of the derived function of a dyadic operator
+      1 2 +.÷ 0 1
+DOMAIN ERROR
+      1 2+.÷0 1
+      ^  ^
+
+
+      ⎕LO ⎕RO
+ + ÷ 
+
+
+      ⎕L ⎕R
+ 1 2  0 1 
+
+
+      ⎕RO←'×'
+
+
+      ⎕LO ⎕RO
+ + × 
+
+
+      →''
+2
+
+
+      ⍝ a defined function as operand
+∇Z←A LORO_TIMES B
+ Z←A×B
+∇
+
+
+      1 2 +.÷ 0 1
+DOMAIN ERROR
+      1 2+.÷0 1
+      ^  ^
+
+
+      ⎕RO←'LORO_TIMES'
+
+
+      ⎕RO
+LORO_TIMES
+
+
+      →''
+2
+
+
+      ⍝ both operands, and a primitive inside the operator (here: in ÷ of ÷/)
+      1 2 -.÷ 0 1
+DOMAIN ERROR
+      1 2-.÷0 1
+      ^  ^
+
+
+      ⎕LO←'⌈' ◊ ⎕RO←'⌊'
+
+
+      →''
+1
+
+
+      ÷/1 0
+DOMAIN ERROR
+      ÷/1 0
+      ^
+
+
+      ⎕LO
+÷
+
+
+      ⎕LO←'+'
+
+
+      →''
+1
+
+
+      ⍝ a monadic operator has no right operand
+      ÷/1 0
+DOMAIN ERROR
+      ÷/1 0
+      ^
+
+
+      ⎕RO
+VALUE ERROR+
+      ⎕RO
+      ^
+
+
+      )MORE
+⎕RO: no right operand of derived function (÷ /)
+
+
+      →
+
+
+      →
+
+
+      ⍝ a value operand works like ⎕L and ⎕R
+      (÷⍣2) 0
+DOMAIN ERROR
+      (÷⍣2)0
+      ^
+
+
+      ⎕LO ⎕RO
+ ÷ 2 
+
+
+      ⎕RO←0
+
+
+      →''
+0
+
+
+      ⍝ a function operand must be assigned the name of a function
+      1 2 -.÷ 0 1
+DOMAIN ERROR
+      1 2-.÷0 1
+      ^  ^
+
+
+      ⎕RO←'+.×'
+DOMAIN ERROR+
+      ⎕RO←'+.×'
+      ^  ^
+
+
+      )MORE
+⎕RO←B: B must be the name of a function (e.g. '+' or 'FOO'), since the operand is a function
+
+
+      →
+
+
+      ⎕RO←1 2
+DOMAIN ERROR+
+      ⎕RO←1 2
+      ^  ^
+
+
+      )MORE
+⎕RO←B: B must be the name of a function (e.g. '+' or 'FOO'), since the operand is a function
+
+
+      →
+
+
+      →
+
+
+      ⍝ A. flat LO M B: ⎕LO is the value left of the operator (not ⎕L)
+      5¨1 2
+SYNTAX ERROR
+      5¨1 2
+      ^ ^
+
+
+      ⎕LO
+5
+
+
+      ⎕L
+VALUE ERROR+
+      ⎕L
+      ^
+
+
+      )MORE
+⎕L: no left argument of function ¨
+
+
+      )SIC
+
+
+      )ERASE LORO_TIMES
+
+

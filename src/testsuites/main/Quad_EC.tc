@@ -151,12 +151,12 @@ f
 42
 
       Z
- 0  5 4  DOMAIN ERROR                                                           
-       
-         the SI-modifying command ')CLEAR' cannot be executed from within ⎕EC/⎕E
-      A
-                                                                                
-       
+ 0  5 4  DOMAIN ERROR                                                     
+             
+         the SI-modifying command ')CLEAR' cannot be executed from within 
+      ⎕EC/⎕EA
+                                                                          
+             
 
       )ERASE V Z
 
@@ -202,12 +202,12 @@ Too few arguments in argument B of: ⎕FIO.fprintf B
  1  0 0   QECA  
 
       ⎕EC ')CLEAR'
- 0  5 4  DOMAIN ERROR                                                           
-       
-         the SI-modifying command ')CLEAR' cannot be executed from within ⎕EC/⎕E
-      A
-                                                                                
-       
+ 0  5 4  DOMAIN ERROR                                                     
+             
+         the SI-modifying command ')CLEAR' cannot be executed from within 
+      ⎕EC/⎕EA
+                                                                          
+             
 
       )ERASE QECA
 

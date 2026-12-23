@@ -74,6 +74,7 @@ class Prefix
 {
    friend class XML_Loading_Archive;   // to )LOAD a parser from an .xml file
    friend class XML_Saving_Archive;    // to )SAVE a parser into an .xml file
+   friend class Quad_CR;               // 54 ⎕CR
    friend class CrashDump;             // to describe a crashed statement
 
 public:
@@ -181,6 +182,29 @@ public:
    /// return the axis argument of a failed primitive function (if any)
    /// @param function output: name of the function whose axis arg is returned
    Value_P * locate_X(UCS_string & function) const;
+
+   /// locate the left (\b right = false) or right operand of the operator
+   /// of the failed phrase (for ⎕LO and ⎕RO). Return -1 for a flat phrase
+   /// LO M B (the operand is at0()), the position of the derived function D
+   /// that contains the operand (e.g. A D B), -3 for the right operand of a
+   /// monadic operator (\b function then describes it, e.g. "derived function
+   /// (÷ /)"), or -2 if there is none. \b function is set to the name of the
+   /// failed function (if any).
+   int locate_operand(bool right, UCS_string & function,
+                      const DerivedFunction * & D) const;
+
+   /// return the operand of the operator of the failed phrase (TOK_VOID if
+   /// none, and then \b monadic_op tells if the operator is monadic and
+   /// \b function is its name), see locate_operand()
+   Token get_operand(bool right, UCS_string & function,
+                     bool & monadic_op) const;
+
+   /// set the operand of the operator of the failed phrase: a value operand
+   /// to \b B, or a function operand to the function named by \b B
+   void set_operand(bool right, Value_P B);
+
+   /// return the function named by the string \b B (for ⎕LO and ⎕RO)
+   static cFunction_P function_named(const cValue & B, const char * quad);
 
    /// return the current monadic function (if any)
    const Function * get_dyadic_fun() const
@@ -414,6 +438,10 @@ protected:
 
    /// return true if body[pc], the token left of an index, is a value
    bool is_indexed_value(Prefix_PC pc) const;
+
+   /// the leftmost token of the value whose rightmost token is body[pc],
+   /// e.g. S of S.b.c, or N of N[1 2][1] (Bugs42 #8)
+   Prefix_PC value_head(Prefix_PC pc) const;
 
    /// return true if \b this prefix has a valid lookahead token
    int has_MISC() const

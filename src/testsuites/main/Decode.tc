@@ -79,3 +79,17 @@ DOMAIN ERROR
       26⎕CR 2⊥63⍴1
 16
 
+      ⍝ results close to an integer are not rounded to that integer
+      ⍝ (formerly INTEGER_TOLERANCE turned 1.00000000001 into 1)
+      ]FILE_CTL NO_SKIP
+      ⎕PP←17 ◊ 1⊥1 1E¯11
+1.00000000001
+
+
+      10⊥1E¯12 0
+9.9999999999999994E¯12
+
+
+      ⎕PP←10
+
+

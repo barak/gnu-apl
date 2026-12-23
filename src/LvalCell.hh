@@ -51,6 +51,22 @@ public:
    virtual Value * get_cell_owner() const
       { return value.pval.owner; }
 
+   /// A fill position (an LvalCell without a target, e.g. from an over-
+   /// take of a left value) uses the owner field for the structure of its
+   /// fill item (Bugs43 #26): the (nested) prototype itself, the marker
+   /// simple_fill() for a simple prototype, or 0 if unknown.
+   static Value * simple_fill()
+      { return reinterpret_cast<Value *>(&simple_fill_marker); }
+
+   /// a fill position for the prototype  proto (a cell of a left value)
+   static Value * fill_proto_of(const Cell & proto);
+
+   /// the structure of the fill item of the fill position  cell (a
+   /// cell without target): 1 = simple, 0 = unknown, else the nested item
+   static const Value * get_fill_proto(const Cell & cell)
+      { return cell.is_lval_cell() && cell.get_lval_value() == 0
+             ? cell.get_cell_owner() : 0; }
+
    /// Overloaded Cell::character_representation()
    /// @param pctx  print context controlling format
    virtual PrintBuffer character_representation(const PrintContext &pctx) const;
@@ -74,6 +90,9 @@ public:
                            const char * loc) const;
 
 protected:
+   /// the address of simple_fill()
+   static char simple_fill_marker;
+
    /// Overloaded Cell::get_classname().
    virtual const char * get_classname() const   { return "LvalCell"; }
 

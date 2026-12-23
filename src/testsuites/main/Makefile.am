@@ -45,6 +45,16 @@ dist_noinst_DATA = \
         Bugs41_CD.tc                                  \
         Bugs41_MX.tc                                  \
         Bugs41_Workspace.tc                           \
+        Bugs42_A.tc                                   \
+        Bugs42_B.tc                                   \
+        Bugs42_CD.tc                                  \
+        Bugs42_MX.tc                                  \
+        Bugs42_Workspace.tc                           \
+        Bugs43_A.tc                                   \
+        Bugs43_B.tc                                   \
+        Bugs43_C.tc                                   \
+        Bugs43_D.tc                                   \
+        Bugs43_MX.tc                                  \
         COPY.tc                                       \
         Catenate.tc                                   \
         Catenate_with_Axis.tc                         \
@@ -69,6 +79,8 @@ dist_noinst_DATA = \
         Drop.tc                                       \
         Drop_with_axis.tc                             \
         DumpLoad.tc                                   \
+        DumpLoad_1.tc                                 \
+        DumpLoad_SI.tc                                \
         Each_dyadic.tc                                \
         Each_monadic.tc                               \
         Enclose.tc                                    \
@@ -148,6 +160,8 @@ dist_noinst_DATA = \
         Quad_AV.tc                                    \
         Quad_CR.tc                                    \
         Quad_CR10.tc                                  \
+        Quad_CR54.tc                                  \
+        Quad_CR55.tc                                  \
         Quad_CT.tc                                    \
         Quad_DL.tc                                    \
         Quad_DLX.tc                                   \
@@ -168,6 +182,7 @@ dist_noinst_DATA = \
         Quad_JSON.tc                                  \
         Quad_L.tc                                     \
         Quad_LC.tc                                    \
+        Quad_LO_RO.tc                                 \
         Quad_LX.tc                                    \
         Quad_MAP.tc                                   \
         Quad_MX.tc                                    \

@@ -85,8 +85,11 @@ Doxy::Doxy(ostream & cout, const UCS_string & dest_dir)
 
         CERR << "Cannot create fresh destination directory "
              << root_dir << ": " << why << endl;
+        // not DOMAIN_ERROR: throw_apl_error() reported it as (and stored
+        // it in) the error of the suspended function, if any (Bugs43 #36)
+        //
         ++errors;
-        DOMAIN_ERROR;
+        return;
       }
    write_css();
 }

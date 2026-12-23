@@ -74,13 +74,14 @@
    ║  62  │  END  →    VAL       │ 3 │               ║
    ║  63  │  F   →    VAL        │ 3 │ END_GOTO_B_   ║
    ║  64  │  OP1  →    VAL       │ 3 │ END_GOTO_B_   ║
-   ║  65  │  VAL  →    VAL       │ 3 │               ║
-   ║  66  │  RET                 │ 1 │               ║
-   ║  67  │  RET  VOID           │ 2 │               ║
-   ║  68  │  RET  VAL            │ 2 │               ║
-   ║  69  │  RET  →              │ 2 │               ║
-   ║  70  │  RET  →    VAL       │ 3 │               ║
-   ║  71  │  RET  VAL  →    VAL  │ 4 │               ║
+   ║  65  │  F   [X]  →    VAL   │ 4 │               ║
+   ║  66  │  VAL  →    VAL       │ 3 │               ║
+   ║  67  │  RET                 │ 1 │               ║
+   ║  68  │  RET  VOID           │ 2 │               ║
+   ║  69  │  RET  VAL            │ 2 │               ║
+   ║  70  │  RET  →              │ 2 │               ║
+   ║  71  │  RET  →    VAL       │ 3 │               ║
+   ║  72  │  RET  VAL  →    VAL  │ 4 │               ║
    ╚══════╧══════════════════════╧═══╧═══════════════╝
  */
 
@@ -128,6 +129,7 @@
    void reduce_END_B__();            ///< reduce phrase END B
    void reduce_END_GOTO__();         ///< reduce phrase END GOTO
    void reduce_END_GOTO_B_();        ///< reduce phrase END GOTO B
+   void reduce_F_C_GOTO_B();         ///< reduce phrase F C GOTO B
    void reduce_A_GOTO_B_();          ///< reduce phrase A GOTO B
    void reduce_RETC___();            ///< reduce phrase RETC
    void reduce_RETC_VOID__();        ///< reduce phrase RETC VOID
@@ -136,7 +138,7 @@
    void reduce_RETC_GOTO_B_();       ///< reduce phrase RETC GOTO B
    void reduce_RETC_A_GOTO_B();      ///< reduce phrase RETC A GOTO B
 
-   enum { PHRASE_COUNT   = 72,      ///< number of phrases
+   enum { PHRASE_COUNT   = 73,      ///< number of phrases
           PHRASE_MODU    = 606,     ///< hash table size
           MAX_PHRASE_LEN = 4 };     ///< max. number of token in a phrase
 
@@ -160,7 +162,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [0A]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [0B]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [0C]
-  PH( RETC           , RETC___       , 0x0000D ,   1  ,   0  ,  1 ,  0 ,  66),  // [0D]
+  PH( RETC           , RETC___       , 0x0000D ,   1  ,   0  ,  1 ,  0 ,  67),  // [0D]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [0E]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [0F]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [10]
@@ -224,7 +226,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [4A]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [4B]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [4C]
-  PH( RETC GOTO      , RETC_GOTO__   , 0x0004D ,   2  ,   0  ,  2 ,  0 ,  69),  // [4D]
+  PH( RETC GOTO      , RETC_GOTO__   , 0x0004D ,   2  ,   0  ,  2 ,  0 ,  70),  // [4D]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [4E]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [4F]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [50]
@@ -318,7 +320,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [A8]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [A9]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [AA]
-  PH( RETC A GOTO B  , RETC_A_GOTO_B , 0x789ED ,   4  ,   0  ,  4 ,  0 ,  71),  // [AB]
+  PH( RETC A GOTO B  , RETC_A_GOTO_B , 0x789ED ,   4  ,   0  ,  4 ,  0 ,  72),  // [AB]
   PH( V ASS M        , V_ASS_F_      , 0x0242E ,  73  ,   0  ,  3 ,  1 ,  51),  // [AC]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [AD]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [AE]
@@ -434,9 +436,9 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [11C]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [11D]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [11E]
-  PH( RETC GOTO B    , RETC_GOTO_B_  , 0x03C4D ,   3  ,   0  ,  3 ,  0 ,  70),  // [11F]
+  PH( RETC GOTO B    , RETC_GOTO_B_  , 0x03C4D ,   3  ,   0  ,  3 ,  0 ,  71),  // [11F]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [120]
-  PH( A GOTO B       , A_GOTO_B_     , 0x03C4F ,   3  ,   0  ,  3 ,  1 ,  65),  // [121]
+  PH( A GOTO B       , A_GOTO_B_     , 0x03C4F ,   3  ,   0  ,  3 ,  1 ,  66),  // [121]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [122]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [123]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [124]
@@ -640,7 +642,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [1EA]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [1EB]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [1EC]
-  PH( RETC A         , RETC_A__      , 0x001ED ,   2  ,   0  ,  2 ,  0 ,  68),  // [1ED]
+  PH( RETC A         , RETC_A__      , 0x001ED ,   2  ,   0  ,  2 ,  0 ,  69),  // [1ED]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [1EE]
   PH( A B            , A_B__         , 0x001EF ,  52  ,   0  ,  2 ,  1 ,  56),  // [1EF]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [1F0]
@@ -694,7 +696,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [220]
   PH( A D B          , F_D_G_        , 0x03D4F ,  63  ,   0  ,  3 ,  1 ,  35),  // [221]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [222]
-  PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [223]
+  PH( F C GOTO B     , F_C_GOTO_B    , 0x78907 ,   4  ,   0  ,  4 ,  1 ,  65),  // [223]
   PH( V ASS F        , V_ASS_F_      , 0x01C2E ,  73  ,   0  ,  3 ,  1 ,  49),  // [224]
   PH( END VOID       , END_VOID__    , 0x00225 ,   2  ,   0  ,  2 ,  0 ,  59),  // [225]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [226]
@@ -704,7 +706,7 @@
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [22A]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [22B]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [22C]
-  PH( RETC VOID      , RETC_VOID__   , 0x0022D ,   2  ,   0  ,  2 ,  0 ,  67),  // [22D]
+  PH( RETC VOID      , RETC_VOID__   , 0x0022D ,   2  ,   0  ,  2 ,  0 ,  68),  // [22D]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [22E]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [22F]
   PH(                , ___           , 0x00000 ,   0  ,   0  ,  0 ,  0 ,   0),  // [230]

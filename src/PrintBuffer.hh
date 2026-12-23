@@ -177,6 +177,20 @@ public:
    const UCS_string & get_line(int y) const
       { Assert(y < get_row_count());   return buffer[y]; }
 
+   /// return the length of the chunk (of all rows) that starts at column
+   /// \b col and is printed on one output line (of width ⎕PW). The chunk
+   /// must not split an item in \b any row (David Alden: a matrix whose
+   /// items have different widths in different rows).
+   /// @param quad_PW current value of ⎕PW (print width)
+   /// @param col the first column of the chunk
+   int compute_chunk_length(int quad_PW, int col) const;
+
+   /// return true if \b line has a blank (or iPAD char, or nothing) at \b pos
+   static bool is_blank(const UCS_string & line, int pos)
+      { if (pos >= line.ssize())   return true;
+        const Unicode uni = line[pos];
+        return uni == UNI_SPACE || is_iPAD_char(uni); }
+
    /// print this buffer, interruptible with ^C
    /// @param out destination output stream
    /// @param rank rank of the value being printed

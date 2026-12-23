@@ -759,6 +759,16 @@ UserFunction::destroy()
    else               delete this;
 }
 //────────────────────────────────────────────────────────────────────────────
+/// true if \b val is a scalar near an integer that fits into int64_t,
+/// e.g. 2, 2.0, or 2J0 (Bugs43 #38)
+static bool
+is_int64_scalar(const cValue & val)
+{
+   if (!val.is_int_scalar())   return false;
+Cell cache;
+   return val.get_cfirst(cache).is_near_int64_t();
+}
+//────────────────────────────────────────────────────────────────────────────
 bool
 UserFunction::optimize_label_vectors()
 {
@@ -807,7 +817,7 @@ bool VOID_inserted = false;
                     items_B.push_back(Function_PC(pos));
                   }
                else if (class_pos == TC_VALUE &&
-                        body[pos].get_apl_val()->is_int_scalar())
+                        is_int64_scalar(*body[pos].get_apl_val()))
                   {
                     items_B.push_back(Function_PC(pos));
                   }
@@ -861,8 +871,10 @@ bool VOID_inserted = false;
                     else if (tok_b.get_Class() == TC_VALUE)
                        {
                          Cell cache;
+                         // get_near_int(), also for e.g. 2.0 or 2J0
+                         // (Bugs43 #38)
                          const int64_t line = tok_b.get_apl_val()->get_cfirst(cache)
-                                                   .get_int_value();
+                                                   .get_near_int();
                          B->next_ravel_Int(line);
                        }
                   }
@@ -925,9 +937,11 @@ const size_t labels_declared = header.get_label_count();
                    const cValue * val_N = tok.get_apl_val().get();
                    Cell cache;
                    const Cell & cell_N = val_N->get_cfirst(cache);
-                   if (val_N->is_int_scalar())
+                   if (is_int64_scalar(*val_N))
                       {
-                        const APL_Integer N = cell_N.get_int_value();
+                        // get_near_int(), also for e.g. →2.0 or →2J0
+                        // (Bugs43 #38)
+                        const APL_Integer N = cell_N.get_near_int();
                         if (N >= 0 && size_t(N) < line_starts.size())
                            {
                              const int64_t target_pc = int(line_starts[N]);

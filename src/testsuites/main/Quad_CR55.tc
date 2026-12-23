@@ -1,0 +1,196 @@
+⍝ Quad_CR55.tc
+⍝ ----------------------------------
+⍝ 55 ⎕CR B: push the )SI entries stored by 54 ⎕CR again. 55 ⎕CR is only
+⍝ allowed in the )LOAD of a workspace written by )DUMP, so its tests are
+⍝ )DUMP / )LOAD round trips (see also DumpLoad_SI.tc).
+      ⍝
+      ⍝ 1. 55 ⎕CR is only allowed in the )LOAD of a workspace written by )DUMP
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+∇Z←CR55_G B
+ Z←B÷D
+∇
+
+
+∇Z←CR55_F B
+ Z←CR55_G B
+∇
+
+
+      D←0
+
+
+      CR55_F 4
+DOMAIN ERROR
+CR55_G[1]  Z←B÷D
+             ^^
+
+
+      T1←54 ⎕CR 1
+
+
+      T2←54 ⎕CR 2
+
+
+      )SIC
+
+
+      55 ⎕CR T2 T1
+DOMAIN ERROR+
+      55 ⎕CR T2 T1
+      ^  ^
+
+
+      )MORE
+55 ⎕CR B is only allowed in the )LOAD of a workspace written by )DUMP
+
+
+      ⍎'55 ⎕CR T2 T1'
+DOMAIN ERROR+
+      55 ⎕CR T2 T1
+      ^  ^
+
+
+      )MORE
+55 ⎕CR B is only allowed in immediate execution
+
+
+      )SIS
+**        55 ⎕CR T2 T1
+**        ^  ^
+*  ⍎'55 ⎕CR T2 T1'
+   ^
+*  55 ⎕CR T2 T1
+   ^
+
+
+      ⍝
+      ⍝ 2. ⎕IO, nested values, labels, and a pending index
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP CR55_2
+³
+
+
+∇Z←CR55_H B;⎕IO;N
+ ⎕IO←0
+ N←⊂1 2
+L1: Z←B[1÷D;0]
+∇
+
+
+      D←0
+
+
+      CR55_H 3 3⍴⍳9
+DOMAIN ERROR
+CR55_H[3]  L1: Z←B[1÷D;0]
+                   ^^
+
+
+      )DUMP CR55_2
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD CR55_2
+DUMPED ³
+
+
+      )SIS
+CR55_H[3]  L1: Z←B[1÷D;0]
+                   ^^
+*  CR55_H 3 3⍴⍳9
+   ^
+
+
+      ⎕IO
+0
+
+
+      N
+ 1 2 
+
+
+      ⍴N
+
+
+
+      L1
+3
+
+
+      D←1
+
+
+      →⎕LC
+4
+
+
+      ⎕IO
+1
+
+
+      ⍝
+      ⍝ 3. a defined operator
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP CR55_3
+³
+
+
+∇Z←(LO CR55_OP) B
+ Z←LO B÷D
+∇
+
+
+      D←0
+
+
+      -CR55_OP 4
+DOMAIN ERROR
+CR55_OP[1]  Z←LO B÷D
+                 ^^
+
+
+      )DUMP CR55_3
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD CR55_3
+DUMPED ³
+
+
+      )SIS
+CR55_OP[1]  Z←LO B÷D
+                 ^^
+*  -CR55_OP 4
+   ^
+
+
+      D←2
+
+
+      →⎕LC
+¯2
+
+
+      )SIS
+
+

@@ -43,6 +43,10 @@ class ComplexCell : public NumericCell
    friend class Value;         // for zC()
 
 public:
+   /// a ÷ b for b ≠ 0 without intermediate overflow or underflow (a
+   /// non-finite component if the quotient overflows)
+   static APL_Complex divide(APL_Complex a, APL_Complex b);
+
    /// Construct an complex number cell from a complex number
    /// @param c the complex value to store
    ComplexCell(APL_Complex c);
@@ -339,6 +343,7 @@ protected:
    static ErrorCode bif_subtract_cc(Cell * Z, APL_Complex a, APL_Complex b);
    static ErrorCode bif_multiply_cc(Cell * Z, APL_Complex a, APL_Complex b);
    static ErrorCode bif_divide_cc(Cell * Z, APL_Complex a, APL_Complex b);
+
    static ErrorCode bif_power_ci(Cell * Z, APL_Complex a, APL_Integer b);
    static ErrorCode bif_power_cc(Cell * Z, APL_Complex a, APL_Complex b);
    static ErrorCode bif_logarithm_cc(Cell * Z, APL_Complex a, APL_Complex b);

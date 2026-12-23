@@ -146,8 +146,12 @@ mac_def(Z__LO_EACH_B,
  "⍝ ⎕IO reset anywhere, so a real ⎕IO change from LO's last call\n"
  "⍝ still correctly persists once the loop completes.\n"
  "⍝\n"
+ "⍝ The result item is stored with an indexed assignment μ1[...]←, not with\n"
+ "⍝ a pick assignment ((...)⊃μ1)←, which made f¨ quadratic in ⍴B (every\n"
+ "⍝ selective specification builds left values of all of μ1, Bugs43 #42).\n"
+ "⍝\n"
  "μ7←⍴μ6 ◊ μ10←⎕IO ◊ μ8←μ10 ◊ μ9←μ10+⍴μ6←,μ6 ◊ μ1←μ9⍴0\n"
- "((⎕IO+μ8-μ10)⊃μ1)←⊂μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
+ "μ1[⎕IO+μ8-μ10]←⊂μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
  "μ1←μ7⍴μ1\n")
 
 /// dyadic EACH with result, scalar A, scalar B
@@ -188,7 +192,7 @@ mac_def(  Z__sA_LO_EACH_vB,
  "⍝ ╚═══╧═════╧════════════════════════════════════════════════════════╝\n"
  "⍝\n"
  "μ7←⍴μ6 ◊ μ10←⎕IO ◊ μ8←μ10 ◊ μ9←μ10+⍴μ6←,μ6 ◊ μ1←μ9⍴0\n"
- "((⎕IO+μ8-μ10)⊃μ1)←⊂(⊃μ2) μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
+ "μ1[⎕IO+μ8-μ10]←⊂(⊃μ2) μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
  "μ1←μ7⍴μ1\n")
 
 /// dyadic EACH with result, vector A, scalar B
@@ -212,7 +216,7 @@ mac_def(  Z__vA_LO_EACH_sB,
  "⍝ ╚═══╧═════╧════════════════════════════════════════════════════════╝\n"
  "⍝\n"
  "μ7←⍴μ2 ◊ μ10←⎕IO ◊ μ8←μ10 ◊ μ9←μ10+⍴μ2←,μ2 ◊ μ1←μ9⍴0\n"
- "((⎕IO+μ8-μ10)⊃μ1)←⊂((⎕IO+μ8-μ10)⊃μ2) μ3 ⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
+ "μ1[⎕IO+μ8-μ10]←⊂((⎕IO+μ8-μ10)⊃μ2) μ3 ⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
  "μ1←μ7⍴μ1\n")
 
 /// dyadic EACH with result, vector A, vector B
@@ -237,7 +241,7 @@ mac_def(  Z__vA_LO_EACH_vB,
  "⍝\n"
  "1 → (⍴μ2)≡⍴μ6 ◊ ⎕ES 5,2+(⍴⍴μ2)=⍴⍴μ6\n"
  "μ7←⍴μ6 ◊ μ10←⎕IO ◊ μ8←μ10 ◊ μ2←,μ2 ◊ μ9←μ10+⍴μ6←,μ6 ◊ μ1←μ9⍴0\n"
- "((⎕IO+μ8-μ10)⊃μ1)←⊂((⎕IO+μ8-μ10)⊃μ2) μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
+ "μ1[⎕IO+μ8-μ10]←⊂((⎕IO+μ8-μ10)⊃μ2) μ3 (⎕IO+μ8-μ10)⊃μ6 ◊ 0 → μ9>μ8←μ8+1\n"
  "μ1←μ7⍴μ1\n")
 
 /// outer product

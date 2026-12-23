@@ -45,6 +45,16 @@ Bugs41_B.tc
 Bugs41_CD.tc
 Bugs41_MX.tc
 Bugs41_Workspace.tc
+Bugs42_A.tc
+Bugs42_B.tc
+Bugs42_CD.tc
+Bugs42_MX.tc
+Bugs42_Workspace.tc
+Bugs43_A.tc
+Bugs43_B.tc
+Bugs43_C.tc
+Bugs43_D.tc
+Bugs43_MX.tc
 COPY.tc
 Catenate.tc
 Catenate_with_Axis.tc
@@ -69,6 +79,8 @@ Domino_stress.tc
 Drop.tc
 Drop_with_axis.tc
 DumpLoad.tc
+DumpLoad_SI.tc
+DumpLoad_1.tc
 Each_dyadic.tc
 Each_monadic.tc
 Enclose.tc
@@ -148,6 +160,8 @@ Quad_AT.tc
 Quad_AV.tc
 Quad_CR.tc
 Quad_CR10.tc
+Quad_CR54.tc
+Quad_CR55.tc
 Quad_CT.tc
 Quad_DL.tc
 Quad_DLX.tc
@@ -179,6 +193,7 @@ Quad_PP.tc
 Quad_PR.tc
 Quad_PW.tc
 Quad_R.tc
+Quad_LO_RO.tc
 Quad_RE.tc
 Quad_RL.tc
 Quad_RVAL.tc

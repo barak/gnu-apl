@@ -251,7 +251,8 @@ of testcase files, one per line, relative to the directory of \fIfile\fR,
 or \fIfile\fR is a test suite directory that contains such a file named
 \fIzzzz_selection\fR. Every testcase file is run as if it were given with
 the `\fB-T\fR' option. Empty lines and lines starting with # or ⍝ are
-ignored. The files end at the next option or \fB--\fR. Since `\fB-T\fR' takes all remaining arguments as testcase
+ignored. The \fI.tc\fR files of a test suite directory that are not
+listed in its \fIzzzz_selection\fR are not run, but reported. The files end at the next option or \fB--\fR. Since `\fB-T\fR' takes all remaining arguments as testcase
 files, \fB--TL\fR must be given before `\fB-T\fR'.
 .TP
 .B --tcp_port port

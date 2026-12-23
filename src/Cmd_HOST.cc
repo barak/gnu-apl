@@ -100,6 +100,12 @@ const int exit_code = WIFEXITED(result) ? WEXITSTATUS(result) : result;
 void
 Cmd_HOST::cmd_NEXTFILE(ostream & out, const UCS_string_vector & args)
 {
+   // ]NEXTFILE without arguments skips unconditionally. Otherwise EACH
+   // HAVE-/NO- condition that holds skips the file (as documented); the
+   // conditions were ANDed, and a line of unknown words only skipped
+   // unconditionally (Bugs43 #48).
+   //
+bool skip = args.size() == 0;
    loop(a, args.size())
        {
          const UCS_string & arg = args[a];
@@ -130,11 +136,11 @@ Cmd_HOST::cmd_NEXTFILE(ostream & out, const UCS_string_vector & args)
          //
          if (arg.starts_iwith("HAVE-"))
             {
-              if (! have_capability(arg.drop(5)))   return;
+              if (have_capability(arg.drop(5)))   skip = true;
             }
          else if (arg.starts_iwith("NO-"))
             {
-              if (have_capability(arg.drop(3)))   return;
+              if (!have_capability(arg.drop(3)))   skip = true;
             }
          else
             {
@@ -147,7 +153,7 @@ Cmd_HOST::cmd_NEXTFILE(ostream & out, const UCS_string_vector & args)
             }
        }
 
-   IO_Files::next_file();
+   if (skip)   IO_Files::next_file();
 }
 //────────────────────────────────────────────────────────────────────────────
 void

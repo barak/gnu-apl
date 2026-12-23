@@ -255,6 +255,12 @@ PointerCell::equal(const Cell & other, double qct) const
 Value_P A = get_pointer_value();
 Value_P B = other.get_pointer_value();
 
+   // structured values: by member names (see cValue::equal_members())
+   //
+   if (A->is_structured() || B->is_structured())
+      return A->is_structured() && B->is_structured() &&
+             A->equal_members(*B, qct);
+
    if (!A->same_shape(*B))                 return false;
 
 const ShapeItem count = A->nz_element_count();

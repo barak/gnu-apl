@@ -14,9 +14,11 @@ last run (*.tc.log and summary.log, next to the testcases), and the file
 zzzz_selection (named so that ls shows it last), which lists the active
 testcases, one per line, relative to the test suite directory. .tc files
 that are not listed in zzzz_selection are inactive: they are kept (e.g. for
-documentation) but not run. Empty lines and lines starting with # or ⍝ are
-ignored in zzzz_selection, and so are leading and trailing blanks. The
-testcases run in the order of zzzz_selection.
+documentation) but not run. apl --TL reports them when the suite starts
+(NOTE: ... is not in .../zzzz_selection (inactive)), so that a new testcase
+that was not added to zzzz_selection is noticed. Empty lines and lines
+starting with # or ⍝ are ignored in zzzz_selection, and so are leading and
+trailing blanks. The testcases run in the order of zzzz_selection.
 
 A test suite is run (from the src/ directory) with:
 

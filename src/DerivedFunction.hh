@@ -106,6 +106,14 @@ public:
    cFunction_P get_OPER() const
       { return oper; }
 
+   /// return the left operand token (a function, a value, or TOK_VOID)
+   const Token & get_LO_token() const
+      { return left_arg; }
+
+   /// return the right operand token (a function, a value, or TOK_VOID)
+   const Token & get_RO_token() const
+      { return right_arg; }
+
    /// return true if a system function (e.g. ⎕ES) is part of this derived
    /// function (as operator or, recursively, as an operand)
    bool contains_system_function() const;
@@ -182,6 +190,11 @@ public:
    /// applied to the items resp. pairs of items (LRM p. 110, Bugs41 #47)
    static Value_P each_outer_fill(const Function * fun, bool outer,
                                   const cValue * A, const cValue & B);
+
+   /// the fill of (A) g/B or (A) g⌿B for an operand g that is implemented
+   /// by a macro: g's fill function folded along the axis like the
+   /// reduction folds g (Bugs42 #29). 0 if not applicable.
+   Value_P reduce_fill(const cValue * A, const cValue & B) const;
 
    /// overloaded Function::contains_defined()
    virtual bool contains_defined() const
@@ -354,6 +367,13 @@ public:
    /// reset (clear) the cache
    void reset()
       { cache.clear(); }
+
+   /// exchange the derived functions of this cache and of \b other. The
+   /// derived functions keep their addresses (std::deque::swap() moves no
+   /// elements), so that pointers to them remain valid (55 ⎕CR).
+   /// @param other the cache to swap with
+   void swap(DerivedFunctionCache & other)
+      { cache.swap(other.cache); }
 
 protected:
    /// the derived functions created within this )SI frame

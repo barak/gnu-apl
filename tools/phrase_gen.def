@@ -135,6 +135,9 @@ phrase(BS_ANY+2      , END  , GOTO ,      ,      , DITO )
 phrase(BS_ANY+3      , END  , GOTO , B    ,      , DITO )
 phrase(BS_ANY+3      , F    , GOTO , B    ,      , "END_GOTO_B_")
 phrase(BS_ANY+3      , M    , GOTO , B    ,      , "END_GOTO_B_")
+// a primitive function with axis left of →, e.g. ⌽[1]→B (Bugs43 #23):
+// bind the axis first, then F GOTO B above applies
+phrase(BS_ANY+4      , F    , C    , GOTO , B    , DITO )
 phrase(BS_ANY+3      , A    , GOTO , B    ,      , DITO )
 
 // end of user defined function, ⍎, or ◊ context

@@ -48,6 +48,12 @@ Bif_F12_EQUIV::do_eval_AB(cValue_R A, cValue_R B)
    //
 const double qct = Workspace::get_CT();
 
+   // structured values: by member names (see cValue::equal_members())
+   //
+   if (A.is_structured() || B.is_structured())
+      return A.is_structured() && B.is_structured() &&
+             A.equal_members(B, qct);
+
    if (!A.same_shape(B))   return false;   // shape mismatch
 
    for (ConstRavel_P a(A, true), b(B, true); +a; ++a, ++b)
@@ -63,6 +69,10 @@ Bif_F12_NEQUIV::eval_AB(cValue_R A, cValue_R B) const
 {
    // A ≢ B aka.  ∼A ≡ B
    //
+   if (A.is_structured() || B.is_structured())   // see Bif_F12_EQUIV
+      return Token(TOK_APL_VALUE1,
+                   IntScalar(Bif_F12_EQUIV::do_eval_AB(A, B) ? 0 : 1, LOC));
+
 const double qct = Workspace::get_CT();
 
    if (!A.same_shape(B))   // shape mismatch

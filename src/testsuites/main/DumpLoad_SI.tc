@@ -1,0 +1,1474 @@
+⍝ DumpLoad_SI.tc
+⍝ ----------------------------------
+⍝ )DUMP / )LOAD round trip of the )SI, like the )SAVE / )LOAD tests.
+⍝ 54 ⎕CR stores every )SI entry before )DUMP and again after )LOAD.
+      ⍝
+      ⍝ 1. one function, interrupted by an error
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_1
+³
+
+
+∇Z←DLSI_F B;K;Null
+ K←B×10 ◊ Null←0
+ Z←K÷Null
+∇
+
+
+      K←'global K'
+
+
+      DLSI_F 2 3
+DOMAIN ERROR
+DLSI_F[2]  Z←K÷Null
+             ^^
+
+
+      )SIS
+DLSI_F[2]  Z←K÷Null
+             ^^
+*  DLSI_F 2 3
+   ^
+
+
+      K
+20 30
+
+
+      54 ⎕CR 1
+∆TMP_1
+
+
+      )ERASE ∆TMP_1
+
+
+      )DUMP DLSI_1
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_1
+DUMPED ³
+
+
+      )SIS
+DLSI_F[2]  Z←K÷Null
+             ^^
+*  DLSI_F 2 3
+   ^
+
+
+      54 ⎕CR 1
+∆TMP_1
+
+
+      K
+20 30
+
+
+      ⍝ fix the fault and continue
+      Null←1 ◊ →2
+20 30
+
+
+      )SIS
+
+
+      K
+global K
+
+
+      )SIC
+
+
+      K
+global K
+
+
+      )ERASE ∆TMP_1
+
+
+      )DROP DLSI_1
+³
+
+
+      ⍝
+      ⍝ 2. a function called by another function, interrupted by an error
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_2
+³
+
+
+∇Z←DLSI_F B;K;Null
+ K←B×10 ◊ Null←0
+ Z←K÷Null
+∇
+
+
+∇Z←A DLSI_G B;L
+ L←'local L'
+ Z←A+DLSI_F B
+∇
+
+
+      K←'global K'
+
+
+      1 DLSI_G 2 3
+DOMAIN ERROR
+DLSI_F[2]  Z←K÷Null
+             ^^
+
+
+      )SIS
+DLSI_F[2]  Z←K÷Null
+             ^^
+DLSI_G[2]  Z←A+DLSI_F B
+           ^
+*  1 DLSI_G 2 3
+   ^
+
+
+      K
+20 30
+
+
+      L
+local L
+
+
+      54 ⎕CR 1
+∆TMP_1
+
+
+      54 ⎕CR 2
+∆TMP_2
+
+
+      )ERASE ∆TMP_1 ∆TMP_2
+
+
+      )DUMP DLSI_2
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_2
+DUMPED ³
+
+
+      )SIS
+DLSI_F[2]  Z←K÷Null
+             ^^
+DLSI_G[2]  Z←A+DLSI_F B
+           ^
+*  1 DLSI_G 2 3
+   ^
+
+
+      54 ⎕CR 1
+∆TMP_1
+
+
+      54 ⎕CR 2
+∆TMP_2
+
+
+      K
+20 30
+
+
+      L
+local L
+
+
+      ⍝ fix the fault and continue
+      Null←1 ◊ →2
+21 31
+
+
+      )SIS
+
+
+      K
+global K
+
+
+      )SIC
+
+
+      K
+global K
+
+
+      )ERASE ∆TMP_1 ∆TMP_2
+
+
+      )DROP DLSI_2
+³
+
+
+      ⍝
+      ⍝ 3. lambdas: a named lambda, an anonymous lambda in a function, and an
+      ⍝    anonymous lambda in immediate execution (three chains of the )SI)
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_3
+³
+
+
+      Null←0
+
+
+      DLSI_L←{⍵÷Null}
+
+
+∇Z←DLSI_H B
+ Z←{⍵÷Null} B
+∇
+
+
+      DLSI_L 1
+DOMAIN ERROR
+DLSI_L[1]  λ←⍵÷Null
+             ^^
+
+
+      DLSI_H 2
+DOMAIN ERROR
+λ1[1]  λ←⍵÷Null
+         ^^
+
+
+      {⍵÷Null} 3
+DOMAIN ERROR
+λ1[1]  λ←⍵÷Null
+         ^^
+
+
+      )SIS
+λ1[1]  λ←⍵÷Null
+         ^^
+*  {⍵÷Null} 3
+   ^
+λ1[1]  λ←⍵÷Null
+         ^^
+DLSI_H[1]  Z←{⍵÷Null} B
+           ^
+*  DLSI_H 2
+   ^
+DLSI_L[1]  λ←⍵÷Null
+             ^^
+*  DLSI_L 1
+   ^
+
+
+      )DUMP DLSI_3
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_3
+DUMPED ³
+
+
+      )SIS
+λ1[1]  λ←⍵÷Null
+         ^^
+*  {⍵÷Null} 3
+   ^
+λ1[1]  λ←⍵÷Null
+         ^^
+DLSI_H[1]  Z←{⍵÷Null} B
+           ^
+*  DLSI_H 2
+   ^
+DLSI_L[1]  λ←⍵÷Null
+             ^^
+*  DLSI_L 1
+   ^
+
+
+      ⍝ fix the fault and continue
+      Null←1
+
+
+      →⎕LC
+3
+
+
+      →⎕LC
+2
+
+
+      →⎕LC
+1
+
+
+      )SIS
+
+
+      )DROP DLSI_3
+³
+
+      ⍝
+      ⍝ 4. ⍎: an error in ⍎ itself, a function called by ⍎, and ⍎ in a function
+      ⍝    (three chains of the )SI)
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_4
+³
+
+
+      Null←0
+
+
+∇Z←DLSI_G B
+ Z←B÷Null
+∇
+
+
+∇Z←DLSI_E B
+ Z←1+⍎'DLSI_G B'
+∇
+
+
+      ⍎'1÷Null'
+DOMAIN ERROR
+      1÷Null
+      ^^
+
+
+      ⍎'K←7 ◊ DLSI_G K'
+DOMAIN ERROR
+DLSI_G[1]  Z←B÷Null
+             ^^
+
+
+      2×DLSI_E 3
+DOMAIN ERROR
+DLSI_G[1]  Z←B÷Null
+             ^^
+
+
+      )SIS
+DLSI_G[1]  Z←B÷Null
+             ^^
+**    DLSI_G B
+DLSI_E[1]  Z←1+⍎'DLSI_G B'
+           ^
+*  2×DLSI_E 3
+   ^
+DLSI_G[1]  Z←B÷Null
+             ^^
+**    DLSI_G K
+*  ⍎'K←7 ◊ DLSI_G K'
+   ^
+**        1÷Null
+**        ^^
+*  ⍎'1÷Null'
+   ^
+
+
+      )DUMP DLSI_4
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_4
+DUMPED ³
+
+
+      )SIS
+DLSI_G[1]  Z←B÷Null
+             ^^
+**    DLSI_G B
+DLSI_E[1]  Z←1+⍎'DLSI_G B'
+           ^
+*  2×DLSI_E 3
+   ^
+DLSI_G[1]  Z←B÷Null
+             ^^
+**    DLSI_G K
+*  ⍎'K←7 ◊ DLSI_G K'
+   ^
+**        1÷Null
+**        ^^
+*  ⍎'1÷Null'
+   ^
+
+
+      ⍝ fix the fault and continue (⍎'1÷Null' fails again, like before the )DUMP)
+      ⍝ the 2× of 2×DLSI_E 3 is restored too (the 55 ⎕CR line is replaced by it)
+      Null←1
+
+
+      →⎕LC
+8
+
+
+      →⎕LC
+7
+
+
+      →⎕LC
+DOMAIN ERROR
+      1÷Null
+      ^^
+
+
+      )SIS
+**        1÷Null
+**        ^^
+*  ⍎'1÷Null'
+   ^
+
+
+      )SIC
+
+
+      )DROP DLSI_4
+³
+
+      ⍝
+      ⍝ 5. macros and derived functions: an error in F¨ (a macro with the operand
+      ⍝    F), a pending derived function (F¨ of F¨G B), a lambda operand of two
+      ⍝    macros, and a defined operator (four chains of the )SI)
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_5
+³
+
+
+      Null←0
+
+
+∇Z←DLSI_F B
+ Z←B÷Null
+∇
+
+
+∇Z←DLSI_G B
+ Z←B÷Null
+∇
+
+
+∇Z←(LO DLSI_OP) B
+ Z←LO B
+∇
+
+
+∇Z←DLSI_E1 B
+ Z←DLSI_F¨B
+∇
+
+
+∇Z←DLSI_E2 B
+ Z←DLSI_F¨DLSI_G B
+∇
+
+
+∇Z←DLSI_E3 B
+ Z←{⍵÷Null}¨¨B
+∇
+
+
+∇Z←DLSI_E4 B
+ Z←DLSI_F DLSI_OP B
+∇
+
+
+      DLSI_E1 1 2
+DOMAIN ERROR
+DLSI_F[1]  Z←B÷Null
+             ^^
+
+
+      DLSI_E2 3 4
+DOMAIN ERROR
+DLSI_G[1]  Z←B÷Null
+             ^^
+
+
+      DLSI_E3 (5 6) 7
+DOMAIN ERROR
+λ1[1]  λ←⍵÷Null
+         ^^
+
+
+      DLSI_E4 8
+DOMAIN ERROR
+DLSI_F[1]  Z←B÷Null
+             ^^
+
+
+      )SIS
+DLSI_F[1]  Z←B÷Null
+             ^^
+DLSI_OP[1]  Z←LO B
+            ^
+DLSI_E4[1]  Z←DLSI_F DLSI_OP B
+            ^
+*  DLSI_E4 8
+   ^
+λ1[1]  λ←⍵÷Null
+         ^^
+DLSI_E3[1]  Z←{⍵÷Null}¨¨B
+            ^
+*  DLSI_E3 (5 6) 7
+   ^
+DLSI_G[1]  Z←B÷Null
+             ^^
+DLSI_E2[1]  Z←DLSI_F¨DLSI_G B
+            ^
+*  DLSI_E2 3 4
+   ^
+DLSI_F[1]  Z←B÷Null
+             ^^
+DLSI_E1[1]  Z←DLSI_F¨B
+            ^
+*  DLSI_E1 1 2
+   ^
+
+
+      )DUMP DLSI_5
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_5
+DUMPED ³
+
+
+      )SIS
+DLSI_F[1]  Z←B÷Null
+             ^^
+DLSI_OP[1]  Z←LO B
+            ^
+DLSI_E4[1]  Z←DLSI_F DLSI_OP B
+            ^
+*  DLSI_E4 8
+   ^
+λ1[1]  λ←⍵÷Null
+         ^^
+DLSI_E3[1]  Z←{⍵÷Null}¨¨B
+            ^
+*  DLSI_E3 (5 6) 7
+   ^
+DLSI_G[1]  Z←B÷Null
+             ^^
+DLSI_E2[1]  Z←DLSI_F¨DLSI_G B
+            ^
+*  DLSI_E2 3 4
+   ^
+DLSI_F[1]  Z←B÷Null
+             ^^
+DLSI_E1[1]  Z←DLSI_F¨B
+            ^
+*  DLSI_E1 1 2
+   ^
+
+
+      ⍝ fix the fault and continue
+      Null←1
+
+
+      →⎕LC
+8
+
+
+      →⎕LC
+ 5 6  7 
+
+
+      →⎕LC
+3 4
+
+
+      →⎕LC
+1 2
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_5
+³
+
+      ⍝
+      ⍝ 6. )DUMP is only allowed in immediate execution, since the statement
+      ⍝    that would execute it (with ⍎, ⎕EA, or ⎕EC) is running and could
+      ⍝    not be restored by )LOAD.
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_6
+³
+
+
+      ⍎')DUMP DLSI_6'
+DOMAIN ERROR+
+      ⍎')DUMP DLSI_6'
+      ^
+
+
+      )MORE
+)DUMP is only allowed in immediate execution (the statement that executes it could not be restored by )LOAD)
+
+
+      '''REFUSED''' ⎕EA ')DUMP DLSI_6'
+REFUSED
+
+
+      ⎕EC ')DUMP DLSI_6'
+ 0  5 4  DOMAIN ERROR             
+               ⎕EC ')DUMP DLSI_6' 
+               ^                  
+
+
+      )SIC
+
+
+      ⍝ entered in immediate execution
+      Null←0
+
+
+∇Z←DLSI_F B
+ Z←B÷Null
+∇
+
+
+      DLSI_F 1
+DOMAIN ERROR
+DLSI_F[1]  Z←B÷Null
+             ^^
+
+
+      )DUMP DLSI_6
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_6
+DUMPED ³
+
+
+      )SIS
+DLSI_F[1]  Z←B÷Null
+             ^^
+*  DLSI_F 1
+   ^
+
+
+      ⍝ fix the fault and continue
+      Null←1
+
+
+      →⎕LC
+1
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_6
+³
+
+
+      ⍝ 7. a native function: )DUMP writes it as A ⎕FX B (with its library),
+      ⍝    and a line that has called it (here: DLSI_NAT DLSI_F 2) is
+      ⍝    restored like any other
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_7
+³
+
+
+      Null←0
+
+
+∇Z←DLSI_F B
+ Z←B÷Null
+∇
+
+
+      'lib_template_F12.so' ⎕FX 'DLSI_NAT'
+DLSI_NAT
+
+
+      DLSI_F 1
+DOMAIN ERROR
+DLSI_F[1]  Z←B÷Null
+             ^^
+
+
+      DLSI_NAT DLSI_F 2
+DOMAIN ERROR
+DLSI_F[1]  Z←B÷Null
+             ^^
+
+
+      )DUMP DLSI_7
+³
+
+
+      DLSI_L←⎕FIO[49] 'testcases/libroot/workspaces/DLSI_7.apl'
+
+
+      ⊃DLSI_L/⍨(⊂'0 0⍴''')≡¨5↑¨DLSI_L
+0 0⍴'lib_template_F12.so' ⎕FX 'DLSI_NAT'
+
+
+      ⊃DLSI_L/⍨(⊂'⍝ )SI')≡¨5↑¨DLSI_L
+⍝ )SI with 4 levels: 2 immediate execution lines (restored by 55 ⎕CR) and 2 
+      function or ⍎ entries
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_7
+DUMPED ³
+
+
+      )SIS
+DLSI_F[1]  Z←B÷Null
+             ^^
+*  DLSI_NAT DLSI_F 2
+   ^
+DLSI_F[1]  Z←B÷Null
+             ^^
+*  DLSI_F 1
+   ^
+
+
+      Null←1
+
+
+      →⎕LC
+eval_B() called
+
+
+      →⎕LC
+1
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_7
+³
+
+
+      ⍝ 8. derived functions of different operators (each, reduce, reduce
+      ⍝    with axis, scan, power, rank, outer and inner product, commute,
+      ⍝    a derived operand of a defined operator, and a lambda operator).
+      ⍝    The lines are restored with their derived functions and resumed.
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_8
+³
+
+
+∇Z←DLSI_M B
+ Z←B÷Null
+∇
+
+
+∇Z←A DLSI_D B
+ Z←A+B÷Null
+∇
+
+
+∇Z←(LO DLSI_OP8) B
+ Z←LO B
+∇
+
+
+      Null←0
+
+
+      DLSI_D⍨3
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      DLSI_D/2 3
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      DLSI_D/[1] 2 2⍴⍳4
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      DLSI_D\1 2 3
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      (DLSI_M⍣2)¨1 2
+DOMAIN ERROR
+DLSI_M[1]  Z←B÷Null
+             ^^
+
+
+      2 (DLSI_D⍤0) 1 2
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      1 2∘.DLSI_D 3
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      1 2+.DLSI_D 3 4
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      (DLSI_D/) DLSI_OP8 2 2⍴⍳4
+DOMAIN ERROR
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+
+
+      DLSI_M {⍶¨⍵} 1 2
+DOMAIN ERROR
+DLSI_M[1]  Z←B÷Null
+             ^^
+
+
+      )SIS
+DLSI_M[1]  Z←B÷Null
+             ^^
+λ1[1]  λ←⍶¨⍵
+       ^
+*  DLSI_M {⍶¨⍵} 1 2
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+DLSI_OP8[1]  Z←LO B
+             ^
+*  (DLSI_D/) DLSI_OP8 2 2⍴⍳4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  1 2+.DLSI_D 3 4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  1 2∘.DLSI_D 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  2 (DLSI_D⍤0) 1 2
+   ^
+DLSI_M[1]  Z←B÷Null
+             ^^
+*  (DLSI_M⍣2)¨1 2
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D\1 2 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D/[1] 2 2⍴⍳4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D/2 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D⍨3
+   ^
+
+
+      )DUMP DLSI_8
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_8
+DUMPED ³
+
+
+      )SIS
+DLSI_M[1]  Z←B÷Null
+             ^^
+λ1[1]  λ←⍶¨⍵
+       ^
+*  DLSI_M {⍶¨⍵} 1 2
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+DLSI_OP8[1]  Z←LO B
+             ^
+*  (DLSI_D/) DLSI_OP8 2 2⍴⍳4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  1 2+.DLSI_D 3 4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  1 2∘.DLSI_D 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  2 (DLSI_D⍤0) 1 2
+   ^
+DLSI_M[1]  Z←B÷Null
+             ^^
+*  (DLSI_M⍣2)¨1 2
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D\1 2 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D/[1] 2 2⍴⍳4
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D/2 3
+   ^
+DLSI_D[1]  Z←A+B÷Null
+               ^^
+*  DLSI_D⍨3
+   ^
+
+
+      Null←1
+
+
+      →⎕LC
+1 2
+
+
+      →⎕LC
+3 7
+
+
+      →⎕LC
+10
+
+
+      →⎕LC
+4 5
+
+
+      →⎕LC
+3 4
+
+
+      →⎕LC
+1 2
+
+
+      →⎕LC
+1 3 6
+
+
+      →⎕LC
+4 6
+
+
+      →⎕LC
+5
+
+
+      →⎕LC
+6
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_8
+³
+
+
+      ⍝ 9. structured values inside arrays (a global variable and a local
+      ⍝    variable of a suspended function) are structured again after
+      ⍝    )LOAD (10 ⎕CR writes them as 38 ⎕CR of their member tables)
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_9
+³
+
+
+∇Z←DLSI_SV B;L
+ L←DLSI_S DLSI_T B
+ Z←B÷Null
+∇
+
+
+      DLSI_S.a←1 ◊ DLSI_S.b←'xy' ◊ DLSI_S.n.x←⊂1 2
+
+
+      DLSI_T.c←2
+
+
+      DLSI_V←2 2⍴DLSI_S 'abc' (⊂DLSI_T) 7
+
+
+      Null←0
+
+
+      DLSI_SV 5
+DOMAIN ERROR
+DLSI_SV[2]  Z←B÷Null
+              ^^
+
+
+      )DUMP DLSI_9
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_9
+DUMPED ³
+
+
+      ⍝ the same values, made again
+      DLSI_P.a←1 ◊ DLSI_P.b←'xy' ◊ DLSI_P.n.x←⊂1 2
+
+
+      DLSI_Q.c←2
+
+
+      DLSI_V≡2 2⍴DLSI_P 'abc' (⊂DLSI_Q) 7
+1
+
+
+      L≡DLSI_P DLSI_Q 5
+1
+
+
+      Null←1
+
+
+      →⎕LC
+5
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_9
+³
+
+
+      ⍝ 10. a named local lambda (L←{...}) and a function fixed by ⎕FX into a
+      ⍝     local name (G) in suspended functions. 54 ⎕CR stores the text of
+      ⍝     such a local function, so that 55 ⎕CR can create it again
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_10
+³
+
+
+∇Z←DLSI_LL B;L
+ L←{⍵÷0}
+ Z←10×L B
+∇
+
+
+∇Z←DLSI_LG B;G
+ ⎕FX 'Z←G B' 'Z←B÷0'
+ Z←100×G B
+∇
+
+
+      DLSI_LL 4
+DOMAIN ERROR
+L[1]  λ←⍵÷0
+        ^^
+
+
+      DLSI_LG 5
+G
+DOMAIN ERROR
+G[1]  Z←B÷0
+        ^^
+
+
+      )SIS
+G[1]  Z←B÷0
+        ^^
+DLSI_LG[2]  Z←100×G B
+            ^
+*  DLSI_LG 5
+   ^
+L[1]  λ←⍵÷0
+        ^^
+DLSI_LL[2]  Z←10×L B
+            ^
+*  DLSI_LL 4
+   ^
+
+
+      )DUMP DLSI_10
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_10
+DUMPED ³
+
+
+      )SIS
+G[1]  Z←B÷0
+        ^^
+DLSI_LG[2]  Z←100×G B
+            ^
+*  DLSI_LG 5
+   ^
+L[1]  λ←⍵÷0
+        ^^
+DLSI_LL[2]  Z←10×L B
+            ^
+*  DLSI_LL 4
+   ^
+
+
+      ⎕NC 'G'
+3
+
+
+      ⎕R←2
+
+
+      →''
+250
+
+
+      ⎕NC 'G'
+0
+
+
+      ⎕R←4
+
+
+      →''
+10
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_10
+³
+
+
+      ⍝ 11. failed immediate execution lines without a function (2×1÷0 and
+      ⍝     'A'+1) are restored too, including their parser state (⎕L and ⎕R)
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_11
+³
+
+
+∇Z←DLSI_H B
+ Z←B÷0
+∇
+
+
+      DLSI_H 1
+DOMAIN ERROR
+DLSI_H[1]  Z←B÷0
+             ^^
+
+
+      2×1÷0
+DOMAIN ERROR
+      2×1÷0
+        ^^
+
+
+      'A'+1
+DOMAIN ERROR
+      'A'+1
+      ^  ^
+
+
+      )SIS
+*  'A'+1
+   ^
+*  2×1÷0
+   ^
+DLSI_H[1]  Z←B÷0
+             ^^
+*  DLSI_H 1
+   ^
+
+
+      )DUMP DLSI_11
+³
+
+
+      DLSI_L←⎕FIO[49] 'testcases/libroot/workspaces/DLSI_11.apl'
+
+
+      ⊃DLSI_L/⍨(⊂'⍝ )SI')≡¨5↑¨DLSI_L
+⍝ )SI with 4 levels: 3 immediate execution lines (restored by 55 ⎕CR) and 1 
+      function or ⍎ entry
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_11
+DUMPED ³
+
+
+      )SIS
+*  'A'+1
+   ^
+*  2×1÷0
+   ^
+DLSI_H[1]  Z←B÷0
+             ^^
+*  DLSI_H 1
+   ^
+
+
+      ⎕L ⎕R
+A 1
+
+
+      →
+
+
+      )SIS
+*  2×1÷0
+   ^
+DLSI_H[1]  Z←B÷0
+             ^^
+*  DLSI_H 1
+   ^
+
+
+      ⎕L ⎕R
+1 0
+
+
+      →
+
+
+      )SIS
+DLSI_H[1]  Z←B÷0
+             ^^
+*  DLSI_H 1
+   ^
+
+
+      ⎕R←4
+
+
+      →''
+0.25
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_11
+³
+
+
+      ⍝ 12. a failed line whose called entries were removed by their error
+      ⍝     (they belong to the macro of ⎕EB, which is not suspendable): the
+      ⍝     line still waits for their result, and is restored like that
+      ⍝
+      )CLEAR
+CLEAR WS
+
+
+      )DROP DLSI_12
+³
+
+
+∇Z←DLSI_E12 B
+ Z←B÷Null
+∇
+
+
+      Null←0
+
+
+      '0' ⎕EB 'DLSI_E12 4'
+DOMAIN ERROR+
+      '0' ⎕EB 'DLSI_E12 4'
+      ^
+
+
+      )SIS
+*  '0' ⎕EB 'DLSI_E12 4'
+   ^
+
+
+      )DUMP DLSI_12
+³
+
+
+      DLSI_L←⎕FIO[49] 'testcases/libroot/workspaces/DLSI_12.apl'
+
+
+      ⊃DLSI_L/⍨(⊂'⍝ )SI')≡¨5↑¨DLSI_L
+⍝ )SI with 1 level: 1 immediate execution line (restored by 55 ⎕CR) and 0 
+      function or ⍎ entries
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DLSI_12
+DUMPED ³
+
+
+      )SIS
+*  '0' ⎕EB 'DLSI_E12 4'
+   ^
+
+
+      →
+
+
+      )SIS
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      )DROP DLSI_12
+³
+
+

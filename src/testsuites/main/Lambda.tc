@@ -274,5 +274,47 @@ DEFN ERROR+
       )SIC
 
 
+      ⍝ ⍺ and ⍵ in a string for ⍎ do not count for the valence of a lambda.
+      ⍝ {⍎'G ⍵'} is therefore niladic, and )MORE says why ⍵ has no value
+∇Z←LAMBDA_EXEC_G B
+ Z←B×10
+∇
+
+
+      {⍎'LAMBDA_EXEC_G ⍵'} 6
+VALUE ERROR+
+      LAMBDA_EXEC_G ⍵
+                    ^
+
+
+      )MORE
+⍵ is not an argument of the niladic lambda λ1 (⍵ does not occur in its body, and a string for ⍎ does not count)
+
+
+      )SIC
+
+
+      {⍎'⍺+⍵'⊣⍵} 7
+VALUE ERROR+
+      ⍺+⍵
+      ^
+
+
+      )MORE
+⍺ is not an argument of the monadic lambda λ1 (⍺ does not occur in its body, and a string for ⍎ does not count)
+
+
+      )SIC
+
+
+      {⍎'LAMBDA_EXEC_G ⍵'⊣⍵} 6
+60
+
+
+      5 {⍎'⍺+⍵'⊣⍺⊣⍵} 7
+12
+
+
+      )ERASE LAMBDA_EXEC_G
 
 

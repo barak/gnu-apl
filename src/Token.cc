@@ -724,12 +724,14 @@ Token::print_value(ostream & out) const
         case TOK_Quad_LC:
         case TOK_Quad_LX:
         case TOK_Quad_L:
+        case TOK_Quad_LO:
         case TOK_Quad_PP:
         case TOK_Quad_PR:
         case TOK_Quad_PS:
         case TOK_Quad_PW:
         case TOK_Quad_R:
         case TOK_Quad_RL:
+        case TOK_Quad_RO:
         case TOK_Quad_SVE:
         case TOK_Quad_TZ:
         case TOK_Quad_WA:   return print_quad(out);

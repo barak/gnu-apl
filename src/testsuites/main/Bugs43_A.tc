@@ -1,0 +1,139 @@
+⍝ Bugs43_A.tc
+⍝ ----------------------------------
+⍝ Blake McBride's Bugs43 severity A items (#1 - #6): crashes and assertions
+⍝
+⍝ Bugs43 #1: the local levels of a session variable (⎕PW, ⎕TZ, ⎕PS) are
+⍝ counted in the file before they are pushed: a huge stack-size is refused
+⍝ at once (it took all memory and crashed)
+      )CLEAR
+CLEAR WS
+
+
+∇D←ZZ43 B;F;OLD;NEW;P
+ (F OLD NEW)←B ◊ D←19 ⎕CR ⎕FIO[26] 'testcases/libroot/workspaces/',F,'.xml'
+ P←(⍸OLD⍷D)[1] ◊ D←18 ⎕CR ((P-1)↑D),NEW,(P+¯1+⍴OLD)↓D
+∇
+
+
+      X←'my data'
+
+
+      ⎕FX 'Z←F B;⎕PW' '⎕PW←100' 'Z←B÷0'
+F
+
+
+      F 1
+DOMAIN ERROR
+F[2]  Z←B÷0
+        ^^
+
+
+      )WSID B43W1
+WAS CLEAR WS
+
+
+      )SAVE
+³
+
+
+      H←'w' ⎕FIO[3] 'testcases/libroot/workspaces/B43W1X1.xml' ◊ N←(ZZ43 'B43W1' '<Symbol name="⎕PW" stack-size="2">' '<Symbol name="⎕PW" stack-size="30000000">') ⎕FIO[7] H ◊ ⎕FIO[4] H
+0
+
+
+      H←'w' ⎕FIO[3] 'testcases/libroot/workspaces/B43W1X2.xml' ◊ N←(ZZ43 'B43W1' '<Symbol name="⎕PW" stack-size="2">' '<Symbol name="⎕PW" stack-size="3">') ⎕FIO[7] H ◊ ⎕FIO[4] H
+0
+
+
+      )LOAD B43W1X1
+)LOAD B43W1X1 failed: DOMAIN ERROR
+
+
+      )MORE
+workspace file ³
+corrupt workspace: Symbol ⎕PW has 2 levels but stack-size=30000000 ³
+
+
+      ⎕PW
+80
+
+
+      )LOAD B43W1X2
+)LOAD B43W1X2 failed: DOMAIN ERROR
+
+
+      )MORE
+workspace file ³
+corrupt workspace: Symbol ⎕PW has 2 levels but stack-size=3 ³
+
+
+      )LOAD B43W1
+SAVED ³
+
+
+      X
+my data
+
+
+      )SI
+F[2]
+*
+
+
+      )SIC
+
+
+      ⎕PW
+80
+
+
+      ⍝ Bugs43 #6: an over-take or expand of a left value built by two f¨ levels
+      ⍝ whose inner f selects a scalar was an assertion
+      V←(1 2)(3 4) ◊ 3↑↑¨⌽¨V
+2 4 0
+
+
+      V←(1 2)(3 4) ◊ (3↑↑¨⌽¨V)←9 ◊ V
+ 1 9  3 9 
+
+
+      V←(1 2)(3 4) ◊ (2↑↑¨⌽¨V)←9 ◊ V
+ 1 9  3 9 
+
+
+      V←5 6 ◊ (3↑↑¨,¨V)←9 ◊ V
+9 9
+
+
+      V←5 6 ◊ (1 0 1\↑¨,¨V)←9 ◊ V
+9 9
+
+
+      V←5 6 ◊ (3↑(⊂1)⌷¨,¨V)←9 ◊ V
+9 9
+
+
+      V←5 6 ◊ (3↑1⌷¨,¨V)←9 ◊ V
+9 9
+
+
+      V←'ab' ◊ (3↑↑¨,¨V)←'x' ◊ V
+xx
+
+
+      V←5 ◊ (6↑↑¨1 0/¨V)←9 ◊ V
+9
+
+
+      V←(1 2)(3 4) ◊ (3↑↑¨V)←9 ◊ V
+ 9 2  9 4 
+
+
+      V←5 6 ◊ (↑¨,¨V)←9 ◊ V
+9 9
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+

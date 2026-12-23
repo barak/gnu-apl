@@ -71,6 +71,12 @@ public:
    virtual int get_fun_valence() const
       { return header.get_fun_valence(); }
 
+   /// overloaded Function::has_dyadic_form(): a defined function or lambda
+   /// without a left argument has no dyadic form, e.g. the g of (⊢⍣g)¨⍬
+   /// (Bugs43 #25)
+   virtual bool has_dyadic_form() const
+      { return header.get_fun_valence() == 2; }
+
    /// return the header object (return value name, argument names, local vars,
    /// and function name) for this function
    const UserFunction_header & get_header() const

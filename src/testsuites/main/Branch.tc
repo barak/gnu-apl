@@ -4,7 +4,8 @@
       ⍝ monadic →B (standard APL)
       ⍝ dyadic A→B (GNU APL extension)
 
-      ⍝ monadic → as expression
+      ⍝ monadic → as expression (GNU APL extension): a non-empty B branches,
+      ⍝ an empty B is passed through as the value of →B (Bugs42 #28)
       ⍝
       )ERASE FOO
 

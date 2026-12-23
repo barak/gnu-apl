@@ -49,7 +49,13 @@ enum
 #define MAX_Quad_CT       (1.0e-9)
 #define DEFAULT_Quad_CT   (1.0e-13)
 #define REAL_TOLERANCE    (1.0e-10)   // system tolerance, lrm p. 59
-#define INTEGER_TOLERANCE (1.0e-10)   // system tolerance, lrm p. 59
+#define INTEGER_TOLERANCE (1.0e-10)   // system tolerance, lrm p. 59 (relative,
+                                      // see Cell::integer_tolerance())
+
+/// 2⋆52: the smallest double whose ulp is 1, i.e. every double with at least
+/// this magnitude is an integer (has no fractional part). Below it, e.g.
+/// 4503599627370495.5 is still a double.
+#define FIRST_INTEGRAL_DOUBLE (4503599627370496.0)
 
 #define BIG_INT64_F 9223372036854775807.0
 

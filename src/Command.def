@@ -76,7 +76,7 @@ cmd_def("]DOXY"     , Cmd_DIAG::cmd_DOXY(out, args)             ,"[path]"       
 cmd_def("]EXPECT"   , Cmd_SESSION::cmd_EXPECT(out, arg)         ,"error_count"             ,COUNT      )
 cmd_def("]FILE_CTL" , Cmd_HOST::cmd_FILE_CTL(out, args)         ,"[NO_SKIP|SKIP_GNU|SKIP_APL2|SKIP_ALL]",CONFIG)
 cmd_def("]HELP"     , Cmd_HELP::cmd_HELP(out, arg)              ,"[primitive]"             ,NO_PARAM   )
-cmd_def("]KEYB"     , Cmd_KEYB::cmd_KEYB(out, args)             ,"[XMOD|XKBD|GUESS] [KEYS] [CURS] [KPAD] [FUNK]" ,oKEYB  )
+cmd_def("]KEYB"     , Cmd_KEYB::cmd_KEYB(out, args)             ,"[XMOD|XKBD|USER|GUESS] [KEYS] [CURS] [KPAD] [FUNK]" ,oKEYB  )
 cmd_def("]LIB"      , Cmd_LIB::cmd_LIB2(out, args)              ,"[lib|path] [from-to]"    ,DIR_OR_LIB )
 cmd_def("]LOG"      , Cmd_SESSION::cmd_LOG(out, arg)            ,"[facility|ON|OFF] ..."   ,LOG_NUM    )
 cmd_def("]NEXTFILE" , Cmd_HOST::cmd_NEXTFILE(out, args)         ,"[cond ...]"              ,CONFIG     )

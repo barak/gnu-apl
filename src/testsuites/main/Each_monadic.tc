@@ -106,7 +106,7 @@ Z←0⍴0
       Z←(ZZ35F⍣2)¨⍬ ⋄ 2 ⎕TF 'Z'
 Z←0⍴0
 
-      ⎕FX 'Z←ZZ35G LO' 'Z←LO+1'
+      ⎕FX 'Z←A ZZ35G B' 'Z←A+B'
 ZZ35G
 
       Z←(ZZ35G/)¨⍬ ⋄ 2 ⎕TF 'Z'

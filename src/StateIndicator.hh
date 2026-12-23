@@ -44,6 +44,7 @@ class StateIndicator
 {
    friend class XML_Loading_Archive;
    friend class XML_Saving_Archive;
+   friend class Quad_CR;               // 54 ⎕CR
 
 public:
    /// display \b B like the result of a statement (the print length limit
@@ -201,6 +202,16 @@ public:
    /// return the right arg (and set \b function)
    Value_P get_R(UCS_string & function) const;
 
+   /// return the left (\b right = false) or right operand of the operator
+   /// of the failed phrase (TOK_VOID if none), for ⎕LO and ⎕RO
+   Token get_operand(bool right, UCS_string & function,
+                     bool & monadic_op) const
+      { return current_stack.get_operand(right, function, monadic_op); }
+
+   /// set the left or right operand of the operator of the failed phrase
+   void set_operand(bool right, Value_P B)
+      { current_stack.set_operand(right, B); }
+
    /// return axis arg (and set \b function)
    Value_P get_X(UCS_string & function) const;
 
@@ -316,6 +327,10 @@ protected:
 
    /// see set_void_on_orphan_branch()
    bool void_on_orphan_branch = false;
+
+   /// true if the next run() shall throw the error of this )SI entry
+   /// (the top entry restored by 55 ⎕CR, so that it is suspended again)
+   bool rethrow_error = false;
 
    /// The nesting level (of sub-executions)
    const SI_level level;

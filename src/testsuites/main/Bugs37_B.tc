@@ -540,7 +540,8 @@ SYNTAX ERROR+
 
 
 
-      ⍝ Bugs37 #22: )CONTINUE is refused inside ⎕EC
+      ⍝ Bugs37 #22: )CONTINUE is refused inside ⎕EC (since 2026-12-03 like
+      ⍝ )SAVE and )DUMP in any ⍎: only allowed in immediate execution)
       ⍝
 
 
@@ -548,12 +549,9 @@ SYNTAX ERROR+
 
 
       ⎕EC ')CONTINUE'
- 0  5 4  DOMAIN ERROR                                                           
-          
-         the SI-modifying command ')CONTINUE' cannot be executed from within ⎕EC
-      /⎕EA
-                                                                                
-          
+ 0  5 4  DOMAIN ERROR          
+               ⎕EC ')CONTINUE' 
+               ^               
 
       ⍝ Bugs37 #28 - #31: ⎕FIO[55] (sscanf)
       ⍝

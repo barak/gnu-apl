@@ -1,0 +1,501 @@
+⍝ Bugs43_B.tc
+⍝ ----------------------------------
+⍝ Blake McBride's Bugs43 items of severity B (and C).
+      ⍝ Bugs43 #9: the near-real ∧ is commutative also if |Re A| = |Re B|
+      ⎕PP←17
+
+
+      A←1.5J1E¯12 ◊ B←1.5J¯1E¯12 ◊ (A∧B) (B∧A) ((A∧B)=B∧A)
+1.5 1.5 1
+
+
+      A←2J1E¯12 ◊ B←¯2J3E¯12 ◊ (A∧B) (B∧A) ((A∧B)=B∧A)
+¯2J2.0000000000000004E¯12 ¯2J2.0000000000000004E¯12 1
+
+
+      (1.5J1E¯12∧3J¯1E¯12) (3J¯1E¯12∧1.5J1E¯12)
+3J¯9.9999999999999998E¯13 3J¯9.9999999999999998E¯13
+
+
+      V←,(1.5 2 ¯2 3 ¯1.5 0.5 1 ¯3 2.5 7)∘.+0J1E¯12 0J¯2E¯12 0J3E¯13
+
+
+      +/,(V∘.∧V)≠⍉V∘.∧V
+0
+
+
+      ⎕PP←10
+
+
+      ⍝ Bugs43 #11: an indexed parenthesized right operand binds stronger than the strand
+      V←10 20 30 ◊ W←1 2 ◊ S.v←1 2 ◊ M←2 3⍴⍳6
+
+
+      -⍣(⌽W)[2] V+1
+¯11 ¯21 ¯31
+
+
+      -⍣(W+0)[1] V+1
+¯11 ¯21 ¯31
+
+
+      -⍣(S.v)[1] V+1
+¯11 ¯21 ¯31
+
+
+      X←-⍣(⌽W)[2] V+1 ◊ X
+¯11 ¯21 ¯31
+
+
+      ⌽⍤(⌽W)[2] M,9
+9 3 2 1
+9 6 5 4
+
+
+      ∇Z←Bugs43_F11
+Z←-⍣(⌽W)[2] V+1
+∇
+
+
+      Bugs43_F11
+¯11 ¯21 ¯31
+
+
+      {-⍣(⌽W)[2] ⍵+1}V
+¯11 ¯21 ¯31
+
+
+      2+(⌽W)[2] V
+ 3  12 22 32 
+
+
+      ⍝ Bugs43 #12: a member named like a global dyadic operator is a value
+      V←10 20 30 ◊ W←4 ◊ M←2 3⍴⍳6
+
+
+      ⎕FX 'Z←(F Bugs43_D G) B' 'Z←F G B'
+Bugs43_D
+
+
+      ⎕FX 'Z←(F Bugs43_OP G) B' 'Z←(F⍣G) B'
+Bugs43_OP
+
+
+      ⎕EX 'S' ◊ S.Bugs43_D←1 ◊ S.T.Bugs43_D←1
+1
+
+
+      -⍣S.Bugs43_D V+1
+¯11 ¯21 ¯31
+
+
+      -⍣S.T.Bugs43_D V+1
+¯11 ¯21 ¯31
+
+
+      ⌽⍤S.Bugs43_D M,9
+9 3 2 1
+9 6 5 4
+
+
+      X←-⍣S.Bugs43_D V+1 ◊ X
+¯11 ¯21 ¯31
+
+
+      ⎕FX 'Z←Bugs43_F12' 'Z←⌽⍤S.Bugs43_D M,9'
+Bugs43_F12
+
+
+      Bugs43_F12
+9 3 2 1
+9 6 5 4
+
+
+      ⍎'-⍣S.Bugs43_D V+1'
+¯11 ¯21 ¯31
+
+
+      -⍣S.Bugs43_D V
+¯10 ¯20 ¯30
+
+
+      -⍣S.Bugs43_D V W
+ ¯10 ¯20 ¯30  ¯4 
+
+
+      -⍣S.Bugs43_D 5
+¯5
+
+
+      {-⍣S.Bugs43_D ⍵+1}V
+¯11 ¯21 ¯31
+
+
+      -{⍶⍣⍹⊢⍵}S.Bugs43_D V+1
+¯11 ¯21 ¯31
+
+
+      - Bugs43_OP S.Bugs43_D V+1
+¯11 ¯21 ¯31
+
+
+      ⍝ Bugs43 #5: no read past the end of the ⍎ body
+      ⍎'-⍣S.Bugs43_D V 1'
+ ¯10 ¯20 ¯30  ¯1 
+
+
+      ⍎'- Bugs43_OP S.Bugs43_D V 1'
+ ¯10 ¯20 ¯30  ¯1 
+
+
+      ⍝ Bugs43 #13 (a): a doubly indexed right operand in (f⍣g) is a function operand
+      V←1 2 ◊ NN←1 2 ◊ ⎕EX 'S' ◊ S.v←1 2 ◊ S.n←1 ◊ M←2 3⍴⍳6 ◊ W←1 2
+1
+
+
+      (⌽⍣NN[1 2][1]) V,3
+3 2 1
+
+
+      (⌽⍣S.v[1 2][1]) V,3
+3 2 1
+
+
+      (⌽⍤NN[1 2][1]) M,9
+9 3 2 1
+9 6 5 4
+
+
+      2 (⌽⍣NN[1 2][1]) V,3
+3 1 2
+
+
+      X←(⌽⍣NN[1 2][1]) V,3 ◊ X
+3 2 1
+
+
+      ⎕FX 'Z←Bugs43_F13' 'Z←(⌽⍣NN[1 2][1]) V,3'
+Bugs43_F13
+
+
+      Bugs43_F13
+3 2 1
+
+
+      ⎕FX 'Z←(F Bugs43_OPV Y) B' 'Z←F B+Y'
+Bugs43_OPV
+
+
+      (⌽ Bugs43_OPV NN[1 2][1]) V,3
+4 3 2
+
+
+      (⌽ {⍶ ⍵+⍹} NN[1 2][1]) V,3
+4 3 2
+
+
+      (NN[1 2][1]) V
+ 1  1 2 
+
+
+      ⍝ Bugs43 #13 (b): (f⍤[X](val)) is a function
+      (⌽⍤[1](S.n)) M,9
+9 9
+3 6
+2 5
+1 4
+
+
+      (⌽⍤[1](W[1])) M,9
+9 9
+3 6
+2 5
+1 4
+
+
+      X←(⌽⍤[1](0+1)) M,9 ◊ X
+9 9
+3 6
+2 5
+1 4
+
+
+      ⎕FX 'Z←Bugs43_G13' 'Z←(⌽⍤[1](0+1)) M,9'
+Bugs43_G13
+
+
+      Bugs43_G13
+9 9
+3 6
+2 5
+1 4
+
+
+      ⍎'(⌽⍤[1]((S.n))) M,9'
+9 9
+3 6
+2 5
+1 4
+
+
+      ⍝ Bugs43 #14 (a): (1) after a name is not merged with a literal, also if the name is not yet an operator
+      ⎕FX 'Z←Bugs43_A14' 'Z←⌽ Bugs43_OP14 (1) 2 3⍴⍳6'
+Bugs43_A14
+
+
+      ⎕FX 'Z←Bugs43_T14' 'Z←- Bugs43_OP14 (10) 5'
+Bugs43_T14
+
+
+      ⎕FX 'Z←(F Bugs43_OP14 Y) B' 'Z←F B+Y'
+Bugs43_OP14
+
+
+      Bugs43_A14
+4 3 2
+7 6 5
+
+
+      Bugs43_T14
+¯15
+
+
+      Bugs43_L14←{⍶ ⍵+⍹} ◊ - Bugs43_L14 (10) 5
+¯15
+
+
+      ⎕FX 'Z←Bugs43_T14B;L2' 'L2←{⍶ ⍵+⍹}' 'Z←- L2 (10) 5'
+Bugs43_T14B
+
+
+      Bugs43_T14B
+¯15
+
+
+      X←5 ◊ X (1) 2 3
+5 1 2 3
+
+
+      ⍝ Bugs43 #15: complex A÷B does not overflow in Smith's numerators when the quotient is finite
+      1.7E308J1.7E308÷1J1
+1.7E308
+
+
+      1.7E308J1.7E308÷2J2
+8.5E307
+
+
+      1E308J1E308÷1J0.9
+1.049723757E308J5.524861878E306
+
+
+      1.7E308J¯1.7E308÷1J¯1
+1.7E308
+
+
+      1.7E308J1.7E308÷0.5J0.5
+DOMAIN ERROR
+      1.7E308J1.7E308÷0.5J0.5
+      ^              ^
+
+
+      ⍝ Bugs43 #17: ⎕EC/⎕EA refuse an SI-modifying command also one call level down
+      X←42
+
+
+      ∇Bugs43_F17;X
+X←'local'
+⍎')CLEAR'
+∇
+
+
+      ∇Bugs43_G17
+Bugs43_F17
+∇
+
+
+      Z←⎕EC 'Bugs43_F17' ◊ 2↑Z
+ 0  5 4 
+
+
+      X
+42
+
+
+      (⎕EC 'Bugs43_G17')[1 2]
+ 0  5 4 
+
+
+      (⎕EC '{⍎'')SIC''}0')[1 2]
+ 0  5 4 
+
+
+      '0' ⎕EA '{⍎'')OFF''}0'
+0
+
+
+      'still alive'
+still alive
+
+
+      ⍝ Bugs43 #18: a scalar selection of f¨ (not a pick) keeps its scalar level
+      V←⊂'ab' 'cd' ◊ (1⌷¨V)←1⌷¨V ◊ 2 ⎕TF 'V'
+V←⊂2⍴'ab' 'cd'
+
+
+      V←('ab' 'cd')('ef' 'gh') ◊ ((⊂1)⌷¨V)←(⊂1)⌷¨V ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴'ab' 'cd') (2⍴'ef' 'gh')
+
+
+      V←⊂'ab' 'cd' ◊ ((⊂⍬)⍴¨V)←(⊂⍬)⍴¨V ◊ 2 ⎕TF 'V'
+V←⊂2⍴'ab' 'cd'
+
+
+      V←(⊂⊂'ab')(⊂⊂'cd') ◊ (⌽¨V)←⌽¨V ◊ 2 ⎕TF 'V'
+V←2⍴(⊂⊂2⍴'ab') (⊂⊂2⍴'cd')
+
+
+      V←⊂'ab' 'cd' ◊ (1⊃¨V)←1⊃¨V ◊ 2 ⎕TF 'V'
+V←⊂2⍴'ab' 'cd'
+
+
+      V←⊂'ab' 'cd' ◊ (1⌷¨V)←⊂⊂'xy' ◊ 2 ⎕TF 'V'
+V←⊂2⍴'xy' 'cd'
+
+
+      V←⊂'ab' 'cd' ◊ (1⌷¨V)←⊂'xy' ◊ 2 ⎕TF 'V'
+LENGTH ERROR+
+      (1⌷¨V)←⊂'xy'
+      ^     ^
+
+
+      V←(1 (2 3))((4 5)(6 7 8)) ◊ (↑¨(⊂2)⌷¨V)←'ab' ◊ 2 ⎕TF 'V'
+V←2⍴(1 'a') (2⍴(4 5) 'b')
+
+
+      V←(1 (2 3))((4 5)(6 7 8)) ◊ (↑¨(⊂2)⌷¨V)←↑¨(⊂2)⌷¨V ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴1 (2 3)) (2⍴(4 5) (6 7 8))
+
+
+      V←(1 2)(3 4) ◊ (1⌷¨V)←9 ◊ V
+ 9 2  9 4 
+
+
+      V←(1 2)(3 4) ◊ (1⌷¨V)←7 8 ◊ V
+ 7 2  8 4 
+
+
+      V←(1 2)(3 4) ◊ (1⌷¨V)←(,7)(,8) ◊ V
+ 7 2  8 4 
+
+
+      V←'ab' 'cd' ◊ (1⊃¨V)←'X' ◊ V
+ Xb Xd 
+
+
+      V←(1 2)(3 4) ◊ (3↑1⌷¨,¨V)←9 ◊ V
+ 9 2  9 4 
+
+
+      V←(1 2)(3 4) ◊ (3↑↑¨⌽¨V)←9 ◊ V
+ 1 9  3 9 
+
+
+      )SIC
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      ⍝ Bugs43 #19: ⊥ does not round near-integers, ⊤ treats only an exact 0 as a zero radix
+      0 1E¯11⊥1E11 0
+1
+
+
+      0 1E¯11⊥1E11 0.5
+1.5
+
+
+      0 1E¯11⊤1
+100000000000 0
+
+
+      0 1E¯11⊤1.5
+150000000000 0
+
+
+      0 1E¯11⊥0 1E¯11⊤1
+1
+
+
+      ⎕PP←17
+
+
+      2.00000000005⊥1 1
+3.00000000005
+
+
+      2.00000000005⊥1 1.5
+3.50000000005
+
+
+      2⊥1.00000000002 0
+2.00000000004
+
+
+      2⊥1.00000000002 0.5
+2.50000000004
+
+
+      2⊥1 0 1
+5
+
+
+      10⊥2.0 3
+23
+
+
+      ⎕PP←10
+
+
+      ⍝ Bugs43 #16: a GCD/LCM of incommensurable arguments (a result within
+      ⍝ its own rounding error) is a DOMAIN ERROR
+      1∨○1
+DOMAIN ERROR+
+      1∨○1
+      ^^
+
+
+      )MORE
+the arguments of the GCD/LCM are not commensurable within the precision of a double
+
+
+      )SIC
+
+
+      1∧○1
+DOMAIN ERROR+
+      1∧○1
+      ^^
+
+
+      )SIC
+
+
+      ⍝ but commensurable non-integers are fine (ISO 13751 §7.2.12/§7.2.13)
+      3∨3.6
+0.6
+
+
+      3∧3.6
+18
+
+
+      0.1∨0.15
+0.05
+
+

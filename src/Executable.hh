@@ -205,6 +205,12 @@ public:
    /// @param pc program counter identifying the statement
    UCS_string statement_text(Prefix_PC pc) const;
 
+   /// return the position of the next ◊ (at or after \b from) that ends a
+   /// statement of \b text (not one in a string, lambda, or comment), or of
+   /// the ⍝ of a comment, or text.size() if there is none
+   static ShapeItem next_statement_diamond(const UCS_string & text,
+                                           ShapeItem from);
+
    /// clear marked flag in all body tokens
    void unmark_all_values() const;
 

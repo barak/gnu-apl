@@ -1,0 +1,135 @@
+⍝ Bugs43_D.tc
+⍝ ----------------------------------
+⍝ Blake McBride's Bugs43 items of severity D.
+      ⍝ Bugs43 #43(a): a branch from the middle of an expression is traced
+      ∇Z←Bugs43_T43
+Z←1
+Z←Z,→4
+Z←Z,2
+Z←Z,3
+∇
+
+
+      1 2 3 4 ⎕TRACE 'Bugs43_T43'
+
+
+      Bugs43_T43
+Bugs43_T43[1] 1
+Bugs43_T43[2] ↦4
+Bugs43_T43[4] 1 3
+1 3
+
+
+      ∇Z←Bugs43_H43
+Z←1
+Z←⌽[1]→3
+Z←Z,3
+∇
+
+
+      1 2 3 ⎕TRACE 'Bugs43_H43'
+
+
+      Bugs43_H43
+Bugs43_H43[1] 1
+Bugs43_H43[2] ↦3
+Bugs43_H43[3] 1 3
+1 3
+
+
+      ⍝ Bugs43 #43(b): the statements before ←→ and ←← are traced
+      ∇Z←Bugs43_C43 X
+X=1 →→ Z←'one' ◊ Z←Z,'!' ←→ Z←'other' ◊ Z←Z,'?' ←←
+Z←Z,'.' ◊ X=2 →→ Z←Z,'two' ←←
+∇
+
+
+      1 2 ⎕TRACE 'Bugs43_C43'
+
+
+      Bugs43_C43 1
+Bugs43_C43[1] one
+Bugs43_C43[1] one!
+Bugs43_C43[2] one!.
+one!.
+
+
+      Bugs43_C43 2
+Bugs43_C43[1] other
+Bugs43_C43[1] other?
+Bugs43_C43[2] other?.
+Bugs43_C43[2] other?.two
+other?.two
+
+
+      ⍝ Bugs43 #45: a ⎕PLOT of a subnormal range is not drawn flat
+      Z←('gui_driver: ASCII' 'terminal_cols: 30' 'terminal_rows: 8') ⎕PLOT 1E¯322 2E¯322
+
+
+      ⎕←Z[1;;]
+╔════════╤═════════╤═════════╗
+║        │         │        ●║
+║        │         │         ║
+╟────────┼─────────┼─────────╢
+║        │         │         ║
+║        │         │         ║
+║●       │         │         ║
+╚════════╧═════════╧═════════╝
+
+
+      Z←('gui_driver: ASCII' 'terminal_cols: 30' 'terminal_rows: 8') ⎕PLOT 5E¯324 1E¯323
+
+
+      ⎕←Z[1;;]
+╔════════╤═════════╤═════════╗
+║        │         │        ●║
+║        │         │         ║
+╟────────┼─────────┼─────────╢
+║        │         │         ║
+║        │         │         ║
+║●       │         │         ║
+╚════════╧═════════╧═════════╝
+
+
+      ⎕EX 'Z'
+1
+
+
+      ⍝ Bugs43 #46: both arguments empty, one item empty: A+B, B+A, A+¨B and
+      ⍝ A∘.+B all take the empty item
+      A←0⍴⊂1 2 ◊ B←0⍴⊂0 0⍴0
+
+
+      Z←A+B ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂0 0⍴0)
+
+
+      Z←B+A ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂0 0⍴0)
+
+
+      Z←A+¨B ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂0 0⍴0)
+
+
+      Z←A∘.+B ◊ 2 ⎕TF 'Z'
+Z←0 0⍴(⊂0 0⍴0)
+
+
+      ⎕EX 3 1⍴'ABZ'
+1 1 1
+
+
+      ⍝ Bugs43 #49: UCS_string::atoi() saturates instead of overflowing
+      ]USERCMD ]QR43 {⍵} 4294967297
+
+
+      ]USERCMD ]QS43 {⍵} 2147483648
+
+
+      ⍝ not installed (it printed 5)
+      ]QR43 5
+
+
+      ]BOXING 2147483648
+

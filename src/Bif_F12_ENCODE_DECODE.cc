@@ -139,6 +139,23 @@ Value_P new_A(X0, LOC);
    return eval_AB(*new_A, B);
 }
 //────────────────────────────────────────────────────────────────────────────
+/// true if cell is an integer that fits into int64_t: an IntCell, or a
+/// FloatCell (or a ComplexCell with imaginary part 0) with an integral
+/// value. Unlike is_near_int64_t(), a value that is merely within the
+/// integer tolerance of an integer (e.g. 2.00000000005 or 1E¯11) is not
+/// an integer here: ⊥ does not require integers, and the integer path of
+/// ⊥ would round it (Bugs43 #19).
+static bool
+is_exact_int64(const Cell & cell)
+{
+   if (cell.is_integer_cell())   return true;
+   if (cell.is_complex_cell() && cell.get_imag_value() != 0.0)   return false;
+   if (!(cell.is_float_cell() || cell.is_complex_cell()))   return false;
+
+const APL_Float value = cell.get_real_value();
+   return value == nearbyint(value) && fabs(value) < 9.0E18;
+}
+//────────────────────────────────────────────────────────────────────────────
 void
 Bif_F12_ENCODE::encode_Cpx(Value & Z, ShapeItem aL, ShapeItem aH,
                            const ConstRavel_P & iA,
@@ -169,7 +186,10 @@ APL_Complex bc = iB->get_complex_value();   // the value being decoded
         const ErrorCode ec = cC.bif_residue(cZ, &cellA);
         if (ec != E_NO_ERROR)   throw_apl_error(ec, LOC);
 
-        if (cellA.is_near_zero())
+        // an exact zero radix (LRM: →(L[I]=0)/0 with ⎕CT←0), not a radix
+        // near 0 such as 1E¯11 (Bugs43 #19)
+        //
+        if (cellA.get_real_value() == 0.0 && cellA.get_imag_value() == 0.0)
            {
              bc = APL_Complex(0, 0);
            }
@@ -211,7 +231,9 @@ APL_Float bf = iB->get_real_value();   // the value being decoded
         const ErrorCode ec = cC.bif_residue(cZ, &cellA);
         if (ec != E_NO_ERROR)   throw_apl_error(ec, LOC);
 
-        if (cellA.is_near_zero())
+        // an exact zero radix, see encode_Cpx() (Bugs43 #19)
+        //
+        if (cellA.get_real_value() == 0.0 && cellA.get_imag_value() == 0.0)
            {
              bf = 0.0;
            }
@@ -491,9 +513,11 @@ ShapeItem idxA = 0;
                      break;
                    }
 
-                // is_near_int64_t() (Cell-level), not is_near_int(): a
-                // radix >= LARGE_INT (e.g. 1E30) is_near_int()==true (by
-                // design -- see Cell::is_near_int()'s doc comment), which
+                // is_exact_int64(), not is_near_int64_t(), which rounded a
+                // near-integer radix like 2.00000000005 (Bugs43 #19), and
+                // not is_near_int(): a radix >= LARGE_INT (e.g. 1E30)
+                // is_near_int()==true (by design -- see Cell::is_near_int()'s
+                // doc comment), which
                 // would route it into decode_int() below; decode_int()'s
                 // own overflow-to-decode_real() fallback only ever fires
                 // *after* a successful weight multiply, but
@@ -502,7 +526,7 @@ ShapeItem idxA = 0;
                 // Classify as non-integer up front instead so it goes
                 // straight to decode_real()/decode_complex().
                 Cell cache;
-                if (!A.get_cravel(idxA + aa, cache).is_near_int64_t())
+                if (!is_exact_int64(A.get_cravel(idxA + aa, cache)))
                    integer_A = false;
              }
 
@@ -523,7 +547,7 @@ ShapeItem idxA = 0;
 
                       // see the integer_A classification above.
                       Cell cache;
-                      if (!B.get_cravel(l + bb*l_len_B, cache).is_near_int64_t())
+                      if (!is_exact_int64(B.get_cravel(l + bb*l_len_B, cache)))
                          integer_B = false;
                     }
 
@@ -687,7 +711,10 @@ APL_Float weight = 1.0;
    // after an overflow of the exact integer computation, accu is a rounded
    // float and must not pose as an exact integer (Bugs41 #27)
    //
-   if (overflow)   Z.next_ravel_Float(accu);
-   else            Z.next_ravel_Number(accu);
+   // A near-integer result, e.g. 2.00000000005⊥1 1, is not rounded either
+   // (Bugs43 #19)
+   //
+   if (overflow || accu != nearbyint(accu))   Z.next_ravel_Float(accu);
+   else                                       Z.next_ravel_Number(accu);
 }
 //════════════════════════════════════════════════════════════════════════════

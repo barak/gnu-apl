@@ -54,8 +54,11 @@ Bif_JOT::eval_AB(cValue_R A, cValue_R B) const
       return Bif_F12_TIMES::fun.eval_AB(A, B);
 
    // ranks are valid. check that A and B are numeric (so that we can depend
-   // on it below instead of testing it multiple times.
+   // on it below instead of testing it multiple times), and find out if
+   // the items of A and B are all integers resp. all real.
    //
+bool int_only  = true;   // all items of A and B are integer cells
+bool real_only = true;   // no item of A or B is a complex cell
    loop(a, A.nz_element_count())
        {
          if (!A.is_numeric(a))
@@ -64,6 +67,8 @@ Bif_JOT::eval_AB(cValue_R A, cValue_R B) const
                               " (expecting numeric)";
               DOMAIN_ERROR;
             }
+         if (!A.is_integer_cell(a))   int_only  = false;
+         if (A.is_complex_cell(a))    real_only = false;
        }
 
    loop(b, B.nz_element_count())
@@ -74,6 +79,8 @@ Bif_JOT::eval_AB(cValue_R A, cValue_R B) const
                               " (expecting numeric)";
               DOMAIN_ERROR;
             }
+         if (!B.is_integer_cell(b))   int_only  = false;
+         if (B.is_complex_cell(b))    real_only = false;
        }
 
 ShapeItem rows_A = A.get_rows();
@@ -117,65 +124,109 @@ const ShapeItem len = min(cols_A, rows_B);
 Shape shape_Z(rows_A, cols_B);
 Value_P Z(shape_Z, LOC);
 
-   const RavelType rt_A = A.get_ravel_type();
-   const RavelType rt_B = B.get_ravel_type();
-
-   if ((rt_A & RPT_real) && (rt_B & RPT_real))   // both real-only — no complex checks needed
-      {
-        loop(a, rows_A)
-            loop(b, cols_B)
-               {
-                 APL_Float sum = 0;
-                 loop(ab, len)
-                    sum += A.get_real_value(a*cols_A+ab) * B.get_real_value(b+ab*cols_B);
-                 Z->next_ravel_Number(sum);
-               }
-      }
-   else
-      {
-        loop(a, rows_A)
+   // A∘B shall give the same result as A +.× B (see
+   // Bif_OPER2_INNER::PJob_scalar_AB()). Therefore:
+   //
+   // * the products are summed from right to left (like +/ does), and
+   // * the sums are stored as they are, i.e. without any tolerance
+   //   (neither ⎕CT nor INTEGER_TOLERANCE). Previously next_ravel_Number()
+   //   turned every sum within 1E¯10 of an integer into that integer, so
+   //   that e.g. (1 2⍴1E¯6 2E¯6)∘2 1⍴1E¯6 1E¯6 gave 0 instead of 3E¯12.
+   //
+   loop(a, rows_A)
+   loop(b, cols_B)
+       {
+         const ShapeItem row_A = a*cols_A;   // A[a;0]
+         if (len == 0)   // empty sum
             {
-              loop(b, cols_B)
-                  {
-                    APL_Float sum_real = 0;
-                    APL_Float sum_imag = 0;
-                    bool need_complex = false;
-                    Cell aa_cache;
-                    Cell bb_cache;
-                    loop(ab, len)   // column of A × row of B
-                       {
-                         const Cell & aa = A.get_cravel(a * cols_A + ab, aa_cache);
-                         const Cell & bb = B.get_cravel(b + ab*cols_B, bb_cache);
-                         sum_real += aa.get_real_value() * bb.get_real_value();
-                         if (aa.is_complex_cell())   // complex aa and any b
-                            {
-                              need_complex = true;
-                              if (bb.is_complex_cell())   // complex aa and bb
-                                 {
-                                   sum_real -= aa.get_imag_value() *
-                                               bb.get_imag_value();
-                                   sum_imag += aa.get_real_value() *
-                                               bb.get_imag_value();
-                                   sum_imag += aa.get_imag_value() *
-                                               bb.get_real_value();
-                                 }
-                              else                        // complex aa and real bb
-                                 {
-                                   sum_imag += aa.get_imag_value() *
-                                               bb.get_real_value();
-                                 }
-                            }
-                         else if (bb.is_complex_cell())   // real aa and complex bb
-                            {
-                              need_complex = true;
-                              sum_imag += aa.get_real_value() * bb.get_imag_value();
-                            }
-                       }
-                    if (need_complex)   Z->next_ravel_Complex(sum_real, sum_imag);
-                    else                Z->next_ravel_Number(sum_real);
-                  }
+              Z->next_ravel_Int(0);
+              continue;
             }
-      }
+
+         if (int_only)   // exact integer sum, float after an overflow
+            {
+              APL_Integer isum = 0;
+              APL_Float   fsum = 0.0;
+              bool overflow = false;
+              for (ShapeItem ab = len - 1; ab >= 0; --ab)
+                  {
+                    const APL_Integer ia = A.get_int_value(row_A + ab);
+                    const APL_Integer ib = B.get_int_value(b + ab*cols_B);
+                    APL_Integer prod;
+                    if (__builtin_mul_overflow(ia, ib, &prod))   // like ×
+                       {
+                         const APL_Float fprod = APL_Float(ia) * APL_Float(ib);
+                         fsum = overflow ? fsum + fprod
+                                         : APL_Float(isum) + fprod;
+                         overflow = true;
+                       }
+                    else if (overflow)
+                       {
+                         fsum += APL_Float(prod);
+                       }
+                    else
+                       {
+                         APL_Integer s;
+                         if (__builtin_add_overflow(isum, prod, &s))   // like +
+                            {
+                              fsum = APL_Float(isum) + APL_Float(prod);
+                              overflow = true;
+                            }
+                         else isum = s;
+                       }
+                  }
+
+              if (!overflow)   Z->next_ravel_Int(isum);
+              else if (isfinite(fsum))   Z->next_ravel_Float(fsum);
+              else
+                 {
+                   MORE_ERROR() << "A∘B: result too large";
+                   DOMAIN_ERROR;
+                 }
+            }
+         else if (real_only)
+            {
+              ShapeItem ab = len - 1;
+              APL_Float sum = A.get_real_value(row_A + ab)
+                            * B.get_real_value(b + ab*cols_B);
+              while (--ab >= 0)
+                 sum += A.get_real_value(row_A + ab)
+                      * B.get_real_value(b + ab*cols_B);
+
+              if (!isfinite(sum))
+                 {
+                   MORE_ERROR() << "A∘B: result too large";
+                   DOMAIN_ERROR;
+                 }
+              Z->next_ravel_Float(sum);
+            }
+         else            // some items are complex
+            {
+              // like +.×, the result is complex if any product is
+              //
+              bool need_complex = false;
+              APL_Complex sum(0.0, 0.0);
+              for (ShapeItem ab = len - 1; ab >= 0; --ab)
+                  {
+                    const ShapeItem ia = row_A + ab;
+                    const ShapeItem ib = b + ab*cols_B;
+                    const APL_Complex prod = A.get_complex_value(ia)
+                                           * B.get_complex_value(ib);
+                    if (ab == len - 1)   sum = prod;
+                    else                 sum += prod;
+                    if (A.is_complex_cell(ia) || B.is_complex_cell(ib))
+                       need_complex = true;
+                  }
+
+              if (!(isfinite(sum.real()) && isfinite(sum.imag())))
+                 {
+                   MORE_ERROR() << "A∘B: result too large";
+                   DOMAIN_ERROR;
+                 }
+              if (need_complex)   Z->next_ravel_Complex(sum);
+              else                Z->next_ravel_Float(sum.real());
+            }
+       }
 
    Z->set_default(B, LOC);
    Z->check_value(LOC);
@@ -222,6 +273,11 @@ Value_P Z(A.get_shape() + B.get_shape(), LOC);
       {
         Value_P Fill_A = Bif_F12_TAKE::first(A);
         Value_P Fill_B = Bif_F12_TAKE::first(B);
+
+        // for non-conforming items, the fill is the item of the empty
+        // argument (Bugs42 #34)
+        //
+        const Function::Fill_prefer_A prefer_A(A.is_empty());
 
         // like f¨ (Bif_OPER1_EACH.cc): the fill function of a defined RO,
         // or of a derived RO whose chain contains one (or a macro, e.g.

@@ -79,6 +79,19 @@ LvalCell::throw_no_owner()
                    "assignment target this way";
    DOMAIN_ERROR;
 }
+char LvalCell::simple_fill_marker = 0;
+
+//────────────────────────────────────────────────────────────────────────────
+Value *
+LvalCell::fill_proto_of(const Cell & proto)
+{
+   if (!proto.is_lval_cell())   return 0;
+
+const Cell * target = proto.get_lval_value();
+   if (target == 0)   return proto.get_cell_owner();   // already a fill
+   if (target->is_pointer_cell())   return target->get_pointer_value().get();
+   return simple_fill();
+}
 //────────────────────────────────────────────────────────────────────────────
 void
 LvalCell::check_consistency() const
@@ -114,7 +127,8 @@ LvalCell::check_consistency() const
             BACKTRACE;
           }
      }
-  else Assert(value.pval.owner == 0);   // no owner
+  // else: a fill position, whose owner (if any) is the structure of its
+  // fill item (Bugs43 #26)
 }
 //────────────────────────────────────────────────────────────────────────────
 void

@@ -1,0 +1,750 @@
+⍝ Bugs43_C.tc
+⍝ ----------------------------------
+⍝ Blake McBride's Bugs43 items of severity C.
+      ⍝ Bugs43 #21: a lambda on a traced line is not traced
+      ∇Bugs43_F21
+Bugs43_G21←{A←⍵ ◊ A+1}
+∇
+
+
+      1 ⎕TRACE 'Bugs43_F21'
+
+
+      Bugs43_F21
+Bugs43_F21[1] Bugs43_G21
+
+
+      0 ⎕TRACE 'Bugs43_F21'
+
+
+      Bugs43_G21 5
+6
+
+
+      ∇Z←Bugs43_H21
+Z←{A←⍵ ◊ B←A+1 ◊ B×2} 5
+Z←Z+1 ◊ Z←Z+2
+Z←{A←⍵ ◊ A+1}¨1 2
+∇
+
+
+      1 2 3 ⎕TRACE 'Bugs43_H21'
+
+
+      Bugs43_H21
+Bugs43_H21[1] 12
+Bugs43_H21[2] 13
+Bugs43_H21[2] 15
+Bugs43_H21[3] 2 3
+2 3
+
+
+      0 ⎕TRACE 'Bugs43_H21'
+
+
+      ⍝ Bugs43 #22: the fill of A f¨¨ B with two one-element items has the shape of the item of higher rank
+      Z←⍬+¨¨⊂,5 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1⍴0)
+
+
+      Z←(0⍴⊂1)+¨¨⊂1 1⍴2 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1 1⍴0)
+
+
+      Z←⍬(+¨)¨⊂1 1⍴5 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1 1⍴0)
+
+
+      Z←(0⍴⊂,1)+¨¨⊂1 1⍴2 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1 1⍴0)
+
+
+      Z←(0⍴⊂1 1⍴1)+¨¨⊂1 1 1⍴2 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1 1 1⍴0)
+
+
+      Z←''(,¨)¨⊂,'x' ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1⍴(⊂2⍴'  '))
+
+
+      Z←(0⍴⊂1 1 1⍴1)+¨¨⊂1 1⍴2 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂1 1 1⍴0)
+
+
+      ⍝ Bugs43 #24: a member named like a global function is a value also with a named left operand
+      V←10 20 30 ◊ ⎕EX 'S' ◊ S.Bugs43_a←1 ◊ S.Bugs43_v←1 2 ◊ S.T.Bugs43_a←1 ◊ W←1 2
+1
+
+
+      ⎕FX 'Z←Bugs43_NEG B' 'Z←-B'
+Bugs43_NEG
+
+
+      ⎕FX 'Z←Bugs43_a B' 'Z←B×100'
+Bugs43_a
+
+
+      ⎕FX 'Z←Bugs43_v B' 'Z←B×100'
+Bugs43_v
+
+
+      Bugs43_LNEG←{-⍵}
+
+
+      Bugs43_NEG⍣S.Bugs43_a V+1
+¯11 ¯21 ¯31
+
+
+      Bugs43_LNEG⍣S.Bugs43_a V+1
+¯11 ¯21 ¯31
+
+
+      Bugs43_NEG⍣S.Bugs43_v[1] V+1
+¯11 ¯21 ¯31
+
+
+      Bugs43_NEG⍤S.Bugs43_a⊢V+1
+¯11 ¯21 ¯31
+
+
+      X←Bugs43_NEG⍣S.Bugs43_a V+1 ◊ X
+¯11 ¯21 ¯31
+
+
+      Bugs43_NEG⍣S.T.Bugs43_a V+1
+¯11 ¯21 ¯31
+
+
+      Bugs43_NEG⍣S.Bugs43_v[W[1]] V+1
+¯11 ¯21 ¯31
+
+
+      Bugs43_a⍣S.Bugs43_a 2
+200
+
+
+      ⍝ Bugs43 #25: f⍣g has no form if g is a defined function or lambda without a left argument
+      ⎕FX 'Z←Bugs43_MON B' 'Z←1'
+Bugs43_MON
+
+
+      ⍴(⊢⍣Bugs43_MON)¨⍬
+VALENCE ERROR+
+      ⍴(⊢⍣Bugs43_MON)¨⍬
+       ^
+
+
+      (⊢⍣Bugs43_MON)/5
+VALENCE ERROR+
+      (⊢⍣Bugs43_MON)/5
+      ^
+
+
+      ⍴⍬∘.(⊢⍣Bugs43_MON)⍬
+VALENCE ERROR+
+      ⍴⍬∘.(⊢⍣Bugs43_MON)⍬
+       ^^
+
+
+      ⍴⍬(⊣⍣Bugs43_MON)¨⍬
+VALENCE ERROR+
+      ⍴⍬(⊣⍣Bugs43_MON)¨⍬
+       ^^
+
+
+      ⍴(⊢⍣{⍵})¨⍬
+VALENCE ERROR+
+      ⍴(⊢⍣{⍵})¨⍬
+       ^
+
+
+      (⊢⍣{⍵})/5
+VALENCE ERROR+
+      (⊢⍣{⍵})/5
+      ^
+
+
+      ⍴(⊢⍣{⍺=⍵})¨⍬
+0
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #26: a fill position has the structure of the prototype of the over-taken value
+      V←(1 2 3)(4 5) ◊ (∊⌽3↑V)←⍳8 ◊ V
+ 6 7 8  4 5 
+
+
+      V←(1 2 3)(4 5) ◊ (∊⌽3↑V)←⍳7 ◊ V
+LENGTH ERROR+
+      (ϵ⌽3↑V)←⍳7
+      ^      ^
+
+
+      V←(1 2)(3 4 5) ◊ (∊1↓3↑V)←⍳5 ◊ V
+ 1 2  1 2 3 
+
+
+      V←(1 2)(3 4 5) ◊ (∊1↓3↑V)←⍳6 ◊ V
+LENGTH ERROR+
+      (ϵ1↓3↑V)←⍳6
+      ^       ^
+
+
+      V←(1 2 3)(2 2⍴⍳4) ◊ ((2 (⊂1 1) 2)⊃¨⌽3↑V)←7 8 9 ◊ V
+ 1 9 3   8 2 
+         3 4 
+
+
+      V←(2 2⍴⍳4)(1 2 3) ◊ ((2 (⊂1 1))⊃¨1↓3↑V)←8 9 ◊ V
+ 1 2   1 8 3 
+ 3 4         
+
+
+      V←(1 2)(3 4 5) ◊ ((3 3)⊃¨1↓3↑V)←8 9 ◊ V
+INDEX ERROR+
+      (3 3⊃¨1↓3↑V)←8 9
+       ^  ^
+
+
+      V←(1 2 3)(4 5) ◊ (∊0 1 1\⌽V)←⍳7 ◊ V
+ 5 6 7  3 4 
+
+
+      V←(1 2 3)(4 5) ◊ (∊2 3↑2 1⍴V)←⍳17 ◊ V
+ 1 2 3  10 11 
+
+
+      V←1 (2 3) ◊ (∊⌽3↑V)←⍳4 ◊ V
+ 4  2 3 
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #27: over-take of an f¨ left value, empty selections from two f¨ levels
+      V←(1 2)(3 4) ◊ (3↑,¨V)←(7 8)(9 10)(5 6) ◊ V
+ 7 8  9 10 
+
+
+      V←(1 2)(3 4) ◊ (3↑⌽¨V)←(7 8)(9 10)(5 6) ◊ V
+ 8 7  10 9 
+
+
+      V←(1 2)(3 4) ◊ (2⊃¨3↑,¨V)←9 ◊ V
+ 1 9  3 9 
+
+
+      V←(1 2)(3 4) ◊ (0↑,¨,¨V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (0↑⌽¨,¨V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (0 0/⌽¨,¨V)←9 ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (0⍴⌽¨,¨V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←1 2 3 ◊ (0↑,¨,¨V)←⍬ ◊ V
+1 2 3
+
+
+      V←(1 2)(3 4) ◊ (1↓1⌷,¨,¨V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (1↓1⌷⌽¨,¨V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      ⍝ Bugs43 #28: an over-drop to an empty array keeps the left-value mark
+      V←(1 2)(3 4) ◊ (,¨2↓V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (⌽¨9↓V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (1⊃¨2↓V)←9 ◊ V
+ 1 2  3 4 
+
+
+      M←2 2⍴(1 2)(3 4)(5 6)(7 8) ◊ (,¨2 0↓M)←⍬ ◊ M
+ 1 2  3 4 
+ 5 6  7 8 
+
+
+      V←(1 2)(3 4) ◊ (,¨1↓1↑V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (,¨⍉2 0↓2 1⍴V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      V←(1 2)(3 4) ◊ (2↓V)←⍬ ◊ V
+ 1 2  3 4 
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      ⍝ Bugs43 #29: a one-element item of X is extended over the selection of the item of V
+      V←(1 2)(3 4) ◊ (,¨V)←⊂⊂9 8 ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴(9 8) (9 8)) (2⍴(9 8) (9 8))
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←(⊂9 8)(7 6) ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴(9 8) (9 8)) (7 6)
+
+
+      V←(1 2)(3 4) ◊ (2↑¨V)←⊂⊂9 8 ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴(9 8) (9 8)) (2⍴(9 8) (9 8))
+
+
+      V←('ab' 'cd')('ef' 'gh') ◊ (1↑¨V)←⊂⊂'xy' ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴'xy' 'cd') (2⍴'xy' 'gh')
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←(,⊂9 8)(7 6) ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴(9 8) (9 8)) (7 6)
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←(1 1⍴⊂9 8)(7 6) ◊ 2 ⎕TF 'V'
+V←2⍴(2⍴(9 8) (9 8)) (7 6)
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←⊂9 8 ◊ 2 ⎕TF 'V'
+V←2⍴(9 8) (9 8)
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←(,9)(7 6) ◊ 2 ⎕TF 'V'
+V←2⍴(9 9) (7 6)
+
+
+      V←(1 2)(3 4) ◊ (,¨V)←(7 6 5)(7 6) ◊ 2 ⎕TF 'V'
+LENGTH ERROR+
+      (,¨V)←(7 6 5) (7 6)
+      ^    ^
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #30: (1↓¨V)←X on a simple V is the empty-selection no-op
+      V←10 20 30 ◊ (1↓¨V)←1↓¨V ◊ V
+10 20 30
+
+
+      V←10 20 30 ◊ (1↓¨V)←⊂⍬ ◊ V
+10 20 30
+
+
+      V←'abc' ◊ (1↓¨V)←⊂'' ◊ V
+abc
+
+
+      V←(1 2) 5 ◊ (1↓¨V)←(,9)⍬ ◊ V
+ 1 9  5 
+
+
+      V←10 20 30 ◊ (¯1↓¨V)←⊂⍬ ◊ V
+10 20 30
+
+
+      V←10 20 30 ◊ (1↑¨V)←7 ◊ V
+7 7 7
+
+
+      V←10 20 30 ◊ (,¨V)←7 8 9 ◊ V
+7 8 9
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      ⍝ Bugs43 #31: (↑F V)←C for an empty selection F V is a no-op if C conforms
+      V←(1 2)(3 4 5) ◊ (↑0↑V)←7 8 ◊ V
+ 1 2  3 4 5 
+
+
+      V←(1 2)(3 4 5) ◊ (↑0/V)←7 8 ◊ V
+ 1 2  3 4 5 
+
+
+      V←(1 2)(3 4 5) ◊ (↑9↓V)←7 8 ◊ V
+ 1 2  3 4 5 
+
+
+      V←(1 2)(3 4 5) ◊ (⌽↑0↑V)←7 8 ◊ V
+ 1 2  3 4 5 
+
+
+      V←(1 2)(3 4 5) ◊ (↑0↑V)←7 ◊ V
+ 1 2  3 4 5 
+
+
+      V←3 1⍴(1 2)(3 4)(5 6) ◊ (1 0 1 1/↑1 1↓V)←9 ◊ V≡3 1⍴(1 2)(3 4)(5 6)
+LENGTH ERROR+
+      (1 0 1 1/↑1 1↓V)←9
+       ^      ^
+
+
+      V←(1 2)(3 4) ◊ (1 0 1 1/↑0↑V)←9 ◊ V
+LENGTH ERROR+
+      (1 0 1 1/↑0↑V)←9
+       ^      ^
+
+
+      V←0⍴⊂1 2 ◊ (↑V)←7 8 ◊ V≡0⍴⊂1 2
+1
+
+
+      V←(1 2)(3 4 5) ◊ (⌽↑0↑V)←7 8 9 ◊ V
+LENGTH ERROR+
+      (⌽↑0↑V)←7 8 9
+      ^      ^
+
+
+      )SIC
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      ⍝ Bugs43 #33: the )MORE info of a failed ⎕FX does not belong to a later ⎕ES error
+      ⎕ES 5 4 ⊣ ⎕FX 'Z←Bugs43_G33' 'Z←⍳¯1;2'
+DOMAIN ERROR
+      ⎕ES 5 4⊣⎕FX 'Z←Bugs43_G33' 'Z←⍳¯1;2'
+      ^
+
+
+      )MORE
+NO )MORE ERROR INFO
+
+
+      R←⎕EC '⎕ES 5 4 ⊣ ⎕FX ''Z←Bugs43_G33'' ''Z←⍳¯1;2''' ◊ ⍴3⊃R
+3 42
+
+
+      ⎕FX 'Z←Bugs43_K33 B' '⎕ES ''MY ERROR'''
+Bugs43_K33
+
+
+      Bugs43_K33 ⎕FX 'Z←Bugs43_G33' 'Z←⍳¯1;2'
+MY ERROR
+      Bugs43_K33 ⎕FX 'Z←Bugs43_G33' 'Z←⍳¯1;2'
+      ^
+
+
+      )MORE
+NO )MORE ERROR INFO
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #35: a pushed command is not converted to DOMAIN ERROR by the error-conversion property
+      0 0 0 1 ⎕FX 'Bugs43_S35' '⍎'')SIC'''
+Bugs43_S35
+
+
+      ∇Bugs43_F35
+1÷0
+∇
+
+
+      ∇Bugs43_G35
+'G before'
+⍎')SIC'
+'G after'
+∇
+
+
+      0 0 0 1 ⎕FX 'Bugs43_L35' 'Bugs43_G35'
+Bugs43_L35
+
+
+      Bugs43_F35
+DOMAIN ERROR
+Bugs43_F35[1]  1÷0
+               ^^
+
+
+      Bugs43_S35
+
+
+      )SI
+
+
+      Bugs43_F35
+DOMAIN ERROR
+Bugs43_F35[1]  1÷0
+               ^^
+
+
+      Bugs43_L35
+G before
+
+
+      )SI
+
+
+      ⍝ Bugs43 #36: a failed ]DOXY does not replace the error of the suspended function
+      ∇Z←Bugs43_F36 B
+Z←B+Bugs43_UNDEF36
+∇
+
+
+      Bugs43_F36 1
+VALUE ERROR+
+Bugs43_F36[1]  Z←B+Bugs43_UNDEF36
+                   ^
+
+
+      ⎕ET
+3 1
+
+
+      ]DOXY /nonexistent/dir/x
+
+
+      ⎕ET
+3 1
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #38: a branch to a float or complex integer constant in a function with labels
+      ⎕FX 'Z←Bugs43_F38 B' '→2.0' 'L:Z←1'
+Bugs43_F38
+
+
+      Bugs43_F38 0
+1
+
+
+      ⎕FX 'Z←Bugs43_G38 B' 'Z←0' '→(B=1)/4J0,0' 'Z←1' 'Z←Z+10'
+Bugs43_G38
+
+
+      Bugs43_G38 1
+10
+
+
+      Bugs43_G38 0
+11
+
+
+      ⎕FX 'Z←Bugs43_E38 B' '→1E10' 'L:Z←1'
+Bugs43_E38
+
+
+      Bugs43_E38 0
+
+
+      ⎕FX 'Z←Bugs43_Q38 B' 'Z←0' '→(B=1)/L,4.0' 'Z←1' 'L:Z←Z+10'
+Bugs43_Q38
+
+
+      Bugs43_Q38 1
+10
+
+
+      Bugs43_Q38 0
+11
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+
+
+      ⍝ Bugs43 #40, #41: no signed overflow for 38 ⎕CR of a huge capacity and an over-take of a huge empty array
+      Z←38 ⎕CR 9223372036854775807
+WS FULL+
+      Z←38 ⎕CR 9223372036854775807
+        ^  ^
+
+
+      )MORE
+38 ⎕CR N: N = 9223372036854775807 is too large
+
+
+      2 2 2↑0 4E9 4E9⍴0
+0 0
+0 0
+
+0 0
+0 0
+
+
+0 0
+0 0
+
+
+      ¯2 2 2↑0 4E9 4E9⍴0
+0 0
+0 0
+
+0 0
+0 0
+
+
+0 0
+0 0
+
+
+      2 2 2↑0 4E9 4E9⍴⊂1 2
+ 0 0  0 0 
+ 0 0  0 0 
+
+ 0 0  0 0 
+ 0 0  0 0 
+
+
+ 0 0  0 0 
+0 0 0 0
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #42: f¨ with a lambda is linear in ⍴B (this took minutes before)
+      +/{⍵+1}¨⍳100000
+5000150000
+
+
+      ⍝ Bugs43 #20: →B in a lambda is refused also for an empty B
+      ⎕FX 'Z←BUGS43_C20 B' 'Z←B,7'
+BUGS43_C20
+
+
+      {BUGS43_C20→⍬}0
+SYNTAX ERROR+
+λ1[1]  λ←BUGS43_C20→⍬
+         ^          ^
+
+
+      )SIC
+
+
+      {⍵,BUGS43_C20→0⍴⍵}0
+SYNTAX ERROR+
+λ1[1]  λ←⍵,BUGS43_C20→0⍴⍵
+           ^          ^
+
+
+      )SIC
+
+
+      ⎕FX 'Z←BUGS43_C20G' 'Z←BUGS43_C20→⍬'
+BUGS43_C20G
+
+
+      BUGS43_C20G
+7
+
+
+      ⍝ Bugs43 #23: →B as an expression after a primitive function with axis
+      ⍴⌽[1]→0 3⍴0
+0 3
+
+
+      ⍴,[1]→0 3⍴0
+0 3
+
+
+      ⍴2↑[1]→0 3⍴0
+2 3
+
+
+      ⍴1⌽[1]→0 3⍴0
+0 3
+
+
+      ⎕FX 'Z←BUGS43_C23' 'Z←⌽[1]→2' 'Z←''line 2'''
+BUGS43_C23
+
+
+      BUGS43_C23
+line 2
+
+
+      ⎕FX 'Z←BUGS43_C23B' 'Z←⌽[1]→2 3⍴0' 'Z←''line 2'''
+BUGS43_C23B
+
+
+      BUGS43_C23B
+RANK ERROR
+BUGS43_C23B[1]  Z←⌽[1]→2 3⍴0
+                  ^   ^
+
+
+      )SIC
+
+
+      ⍝ Bugs43 #32: fill of a scan with a macro operand, of the window len+1,
+      ⍝ and of a reduction over more than 10000 items
+      B←2 3⍴0 ◊ E←0⍴⊂B
+
+
+      (⍴(,⍤0)\B) (⍴↑((,⍤0)\)¨E) (⍴↑(,\)¨E)
+ 2 3  2 3  2 3 
+
+
+      (⍴(,⍤0)⍀B) (⍴↑((,⍤0)⍀)¨E) (⍴↑(,⍀)¨E)
+ 2 3  2 3  2 3 
+
+
+      Z←((,⍤0)\)¨0⍴⊂1 2 3 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂3⍴0 (0 0) (2 2⍴0 0 0 0))
+
+
+      Z←(,⍤0)\0 0 0 ◊ 2 ⎕TF 'Z'
+Z←3⍴0 (0 0) (2 2⍴0 0 0 0)
+
+
+      Z←((,⍤0)\[1])¨0⍴⊂2 3⍴0 ◊ 2 ⎕TF 'Z'
+Z←0⍴(⊂2 3⍴0 0 0 (0 0) (0 0) (0 0))
+
+
+      (⍴4(+⍤0)/B) (⍴↑4((+⍤0)/)¨E) (⍴↑4(+/)¨E)
+ 2 0  2 0  2 0 
+
+
+      (⍴(+⍤0)/2 10001⍴0) (⍴↑((+⍤0)/)¨0⍴⊂2 10001⍴0) (⍴↑(+/)¨0⍴⊂2 10001⍴0)
+ 2  2  2 
+
+
+      ⍴↑((+⍤0)\)¨0⍴⊂2 10001⍴0
+2 10001
+
+
+      ⎕EX 3 1⍴'BEZ'
+1 1 1
+
+

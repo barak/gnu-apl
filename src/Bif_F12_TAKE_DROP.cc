@@ -205,6 +205,37 @@ Value_P Z(ravel_A1.abs(), LOC);
    return Z;
 }
 //────────────────────────────────────────────────────────────────────────────
+/// append the fill item for the prototype \b proto of \b B to \b Z. The
+/// item of a left value whose items are left values themselves (e.g. of
+/// ,¨V in (3↑,¨V)←X) is a (nested) placeholder of non-storing fill positions
+/// with the structure of proto, not a pointer to plain zeros (Bugs43 #27)
+static Value_P
+lval_placeholder(const cValue & item)
+{
+Value_P P(item.get_shape(), LOC);
+   loop(p, item.nz_element_count())
+      {
+        Cell cache;
+        const Cell & cell = item.get_cravel(p, cache);
+        if (cell.is_pointer_cell())
+           P->next_ravel_Pointer(lval_placeholder(*cell.get_pointer_value()).get());
+        else
+           P->next_ravel_Lval(0, LvalCell::fill_proto_of(cell));
+      }
+   P->set_left_value();
+   P->check_value(LOC);
+   return P;
+}
+//────────────────────────────────────────────────────────────────────────────
+static void
+next_fill(Value & Z, const cValue & B, const Cell & proto)
+{
+   if (B.is_left_value() && proto.is_pointer_cell())
+      Z.next_ravel_Pointer(lval_placeholder(*proto.get_pointer_value()).get());
+   else
+      Z.next_ravel_Proto(proto);
+}
+//────────────────────────────────────────────────────────────────────────────
 void
 Bif_F12_TAKE::fill(const Shape & shape_Zi, Value & Z,
                    const cValue & B, AxesBitmap axes)
@@ -224,12 +255,12 @@ Bif_F12_TAKE::fill(const Shape & shape_Zi, Value & Z,
               // real item and falls through to the ↑B case below)
               const ShapeItem offset = i.axis_proto(axes);
               Cell cache;
-              Z.next_ravel_Proto(B.get_cravel(offset, cache));
+              next_fill(Z, B, B.get_cravel(offset, cache));
             }
          else                                       // overtake from ↑B
             {
               Cell cache;
-              Z.next_ravel_Proto(B.get_cproto(cache));
+              next_fill(Z, B, B.get_cproto(cache));
             }
        }
 }
@@ -263,7 +294,8 @@ const Cell & first_B = B.get_cfirst(cache);
    // An unbroken (↑B)←C (which replaces the first item wholesale) is
    // marked as the pick slot; Value::assign_cellrefs() ignores it.
    //
-   if (B.element_count() == 0 && first_B.is_lval_cell())
+   if (B.element_count() == 0 && first_B.is_lval_cell() &&
+       first_B.get_lval_value())
       {
         Cell * proto = first_B.get_lval_value();
         Value_P Z = (proto && proto->is_pointer_cell())
@@ -274,6 +306,37 @@ const Cell & first_B = B.get_cfirst(cache);
         Z->set_left_value();
         if (proto && first_B.get_cell_owner())
            Z->set_lval_pick_slot(proto, first_B.get_cell_owner());
+        Z->check_value(LOC);
+        return Z;
+      }
+
+   // the same for B made empty by a selection, e.g. (↑0↑V)←C: its
+   // prototype is a fill position without target, which knows the
+   // structure of the fill item. The placeholder is discarded wholesale,
+   // but an outer selection must conform to it (Bugs43 #31)
+   //
+   if (B.element_count() == 0 && first_B.is_lval_cell())
+      {
+        const Value * fp = LvalCell::get_fill_proto(first_B);
+        const bool nested = fp && fp != LvalCell::simple_fill();
+        Value_P Z = nested ? Value_P(fp->get_shape(), LOC) : Value_P(LOC);
+        loop(z, Z->nz_element_count())
+            {
+              if (!nested)   // a simple fill item
+                 {
+                   new (&Z->get_wravel(z)) LvalCell(0, 0);
+                   continue;
+                 }
+
+              Cell cache;
+              const Cell & item = fp->get_cravel(z, cache);
+              Value * sub = item.is_pointer_cell()
+                          ? item.get_pointer_value().get()
+                          : LvalCell::simple_fill();
+              new (&Z->get_wravel(z)) LvalCell(0, sub);
+            }
+        Z->set_left_value();
+        Z->set_lval_discard();
         Z->check_value(LOC);
         return Z;
       }
@@ -409,6 +472,10 @@ const Shape ravel_A(A, /* ⎕IO */ 0);
                   // invalid/placeholder LvalCell(0,0) pattern used
                   // elsewhere for this "no real cell to select" case.
                   //
+                  // release the cell copied above first, e.g. the sub-value
+                  // of ,¨V in (1↓1⌷,¨V)←⍬, which leaked (Bugs42 #27)
+                  //
+                  Z->get_wproto().release(LOC);
                   new (&Z->get_wproto()) LvalCell(0, 0);
                 }
              else
@@ -448,6 +515,7 @@ Value_P Z(shape_Z, LOC);
         // correctness bug (the inner Z was used consistently within its
         // own scope), but pointless. Reuse the outer Z.
         Z->set_default(B, LOC);
+        if (B.is_left_value())   Z->set_left_value();   // Bugs43 #28
         Z->check_value(LOC);
         return Token(TOK_APL_VALUE1, Z);
       }

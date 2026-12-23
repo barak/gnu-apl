@@ -36,6 +36,16 @@
 class Quad_CR : public QuadFunction
 {
 public:
+   /// write the )SI (if any) as APL statements for )DUMP, using 55 ⎕CR
+   /// @param out the output (the .apl file)
+   static void dump_SI(ostream & out);
+
+   /// replace the statement that has called 55 ⎕CR by the immediate
+   /// execution line (if any) that 55 ⎕CR has restored (called when the
+   /// top entry pushed by 55 ⎕CR is suspended again, see
+   /// StateIndicator::run())
+   static void restore_pending_line();
+
    /// Constructor
    Quad_CR();
 
@@ -112,7 +122,7 @@ public:
    /// return true if the structured \b value is not empty and all its
    /// member names (recursively) are APL identifiers
    /// @param value the structured value
-   static bool members_are_names(const cValue & value);
+   static bool members_are_names(const cValue & value);   // not recursive
 
    /// portable variable encoding of value \b name (varname or varname ⊂)
    /// @param result vector of UCS strings that receives the encoded lines
@@ -357,6 +367,160 @@ protected:
    /// 8-character vector of uppercase hex digits
    /// @param B right argument APL value (a byte vector)
    static Value_P do_CR53(cValue_R B);
+
+   /// compute \b 54 ⎕CR \b B: store )SI entry (at level) B as a structured
+   /// value into a new variable ∆TMP_N and return its name
+   /// @param B right argument APL value (an SI level, 0 = oldest)
+   static Value_P do_CR54(cValue_R B);
+
+   /// compute \b 55 ⎕CR \b B: push the )SI entries in the variables named
+   /// in B (made by 54 ⎕CR, the oldest first) again
+   /// @param B right argument APL value (a variable name or nested names)
+   static Token do_CR55(cValue_R B);
+
+   /// the prepared (= checked) data of one )SI entry for do_CR55()
+   struct SI_restore;
+
+   /// check the structured value \b V (made by 54 ⎕CR) and prepare \b R.
+   /// \b caller is the function of the entry below (if any)
+   static void prepare_SI_entry(SI_restore & R, const cValue & V, bool top,
+                                const Executable * caller);
+
+   /// prepare_SI_entry() of a ⍎ entry: a new ⍎ of the same text
+   static void prepare_execute(SI_restore & R, const cValue & executable);
+
+   /// prepare_SI_entry() of an immediate execution entry: a new statement
+   /// list of the same text
+   static void prepare_statements(SI_restore & R, const cValue & executable);
+
+   /// prepare_SI_entry() of a function entry: find (or re-create) its
+   /// function
+   static void prepare_function(SI_restore & R, const cValue & executable,
+                                const Executable * caller);
+
+   /// prepare_SI_entry(): the parts that ⍎ and function entries share
+   static void prepare_rest(SI_restore & R, const cValue & V, bool top,
+                            const Executable * caller);
+
+   /// return a defined function in the local name \b sym, made again from
+   /// the text in \b LF (made by function_value()), or 0 if LF is not such a
+   /// function
+   static cFunction_P local_function(const cValue & LF, Symbol & sym);
+
+   /// push the )SI entry \b R (prepared by prepare_SI_entry())
+   static void push_SI_entry(SI_restore & R);
+
+   /// restore the parser state (and the derived functions, the error, ...)
+   /// of \b R into \b si (whose executable is R.exec)
+   static void restore_parser(StateIndicator & si, SI_restore & R);
+
+   /// the immediate execution line restored by 55 ⎕CR (if any), which
+   /// replaces the statement \b pending_line_si that has called 55 ⎕CR
+   static SI_restore * pending_line;
+
+   /// the )SI entry of the statement that has called 55 ⎕CR
+   static StateIndicator * pending_line_si;
+
+   /// return the function described by \b F (made by function_value()).
+   /// An anonymous lambda is searched in the body of \b body
+   static cFunction_P struct_function(const cValue & F,
+                                      const Executable * body,
+                                      const SI_restore * R);
+
+   /// re-create the derived function \b D (member F\b index of the
+   /// fun_oper_cache of a 54 ⎕CR value) in R.fun_oper_cache
+   static void build_derived(SI_restore & R, const cValue & D, int index);
+
+   /// return the derived function that \b D (made by function_value())
+   /// refers to: in R.fun_oper_cache or in that of an entry below R
+   static cFunction_P find_derived(const cValue & D, const SI_restore & R);
+
+   /// return the anonymous lambda described by \b F (made by
+   /// function_value()) in the body of \b body, or 0 if not found
+   static cFunction_P find_lambda(const cValue & F,
+                                  const Executable * body);
+
+   /// return the anonymous lambda described by \b F in the body of an
+   /// entry below \b R, or 0 if not found
+   static cFunction_P find_lambda_below(const cValue & F,
+                                        const SI_restore & R);
+
+   /// re-create the anonymous lambda described by \b F (made by
+   /// function_value()), with a reference for the caller
+   static UserFunction * new_lambda(const cValue & F);
+
+   /// return true if the nested line vectors \b A and \b B are equal
+   /// (ignoring leading and trailing blanks of the lines if \b trim)
+   static bool same_lines(const cValue & A, const cValue & B,
+                          bool trim = false);
+
+   /// return the Token_loc described by \b T (made by token_value()).
+   /// An anonymous lambda is searched in the body of \b body
+   static Token_loc struct_token(const cValue & T, const SI_restore & R);
+
+   /// return member \b name of structured value \b S (DOMAIN ERROR if
+   /// \b S has no such member)
+   static const Cell & struct_member(const cValue & S, const char * name);
+
+   /// return member \b name of \b S as an APL value
+   static Value_P struct_value(const cValue & S, const char * name);
+
+   /// return member \b name of \b S as an integer
+   static APL_Integer struct_int(const cValue & S, const char * name);
+
+   /// return member \b name of \b S as a string
+   static UCS_string struct_string(const cValue & S, const char * name);
+
+   /// return the structured value member \b name of \b S
+   static const cValue & struct_struct(const cValue & S, const char * name);
+
+   /// return )SI entry \b si as a structured value (for do_CR54())
+   static Value_P SI_entry_value(const StateIndicator & si);
+
+   /// return the executable of )SI entry \b si as a structured value
+   static Value_P executable_value(const StateIndicator & si);
+
+   /// return the body of \b exec as a structured value with members B1,
+   /// B2, ... (made by token_value())
+   static Value_P body_value(const Executable & exec);
+
+   /// check that the body of the new ⍎ or statement list R.exec (made from
+   /// the text in \b executable) is the one in \b executable (if any)
+   static void check_body(SI_restore & R, const cValue & executable);
+
+   /// return the parser state (Prefix) of \b si as a structured value
+   static Value_P prefix_value(const StateIndicator & si);
+
+   /// return the error of \b si as a structured value
+   static Value_P error_value(const StateIndicator & si);
+
+   /// return the values of the local names of \b si (at the time
+   /// it was interrupted) as a structured value (one member per name)
+   static Value_P locals_value(const StateIndicator & si);
+
+   /// return \b tloc as a structured value
+   static Value_P token_value(const Token_loc & tloc);
+
+   /// return function \b fun as a structured value
+   static Value_P function_value(const Function & fun);
+
+   /// return the symbol that holds user function ufun, and its depth in
+   /// the value stack of that symbol (-1 if none: anonymous lambda)
+   static Symbol * ufun_symbol(const UserFunction * ufun, int & depth);
+
+   /// add member \b name with value \b val to structured value \b Z
+   static void add_member(Value & Z, const char * name, Value_P val);
+
+   /// add integer member \b name with value \b val to \b Z
+   static void add_member(Value & Z, const char * name, APL_Integer val)
+      { add_member(Z, name, IntScalar(val, LOC)); }
+
+   /// add string member \b name with value \b val to \b Z
+   static void add_member(Value & Z, const char * name, const UCS_string & val)
+      { add_member(Z, name, Value_P(val, LOC)); }
+
+   /// return the lines of \b text as a nested vector of strings
+   static Value_P text_lines(const UCS_string & text);
 
    /// compute the CRC32 of byte vector B (shared by do_CR52()/do_CR53())
    /// @param B right argument APL value (a byte vector)
