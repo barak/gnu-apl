@@ -73,6 +73,25 @@ Bif_F1_EXECUTE::execute_command(UCS_string & command)
         throw_apl_error(E_COPY_PENDING, LOC);
       }
 
+   // )DUMP, )SAVE, and )CONTINUE ()SAVE + )OFF) save the )SI, but the statement that executes e.g.
+   // ⍎')SAVE ...' (also in ⎕EA/⎕EC) is running and could not be restored
+   // by )LOAD. Before, ⍎ abandoned that statement (and its functions)
+   // silently and saved its immediate execution entry without the
+   // functions above it; in ⎕EC/⎕EA it saved the transient ⎕EC/⎕EA entry
+   // (Bugs30 #25). )DUMP-HTML does not save the )SI and is therefore OK.
+   //
+   if ((command.starts_iwith(")DUMP") && !command.starts_iwith(")DUMP-")) ||
+        command.starts_iwith(")SAVE") ||
+        command.starts_iwith(")CONTINUE"))
+      {
+        UCS_string cmd;
+        command.copy_black(cmd, 0);
+        MORE_ERROR() << cmd << " is only allowed in immediate execution (the "
+                        "statement that executes it could not be restored "
+                        "by )LOAD)";
+        DOMAIN_ERROR;
+      }
+
    if (command.starts_iwith(")LOAD")  ||
        command.starts_iwith(")QLOAD") ||
        command.starts_iwith(")CLEAR") ||
@@ -87,19 +106,11 @@ Bif_F1_EXECUTE::execute_command(UCS_string & command)
                                            // of thing rather than have
                                            // it happen out from under
                                            // them.
-       command.starts_iwith("]NEXTFILE") ||  // ends the current input
+       command.starts_iwith("]NEXTFILE"))   // ends the current input
                                               // file (and, in a testcase,
                                               // checks that the SI is
                                               // clear), so it must run
                                               // after ⍎ has returned
-       command.starts_iwith(")CONTINUE") ||  // Bugs37 #22: )SAVE + )OFF
-       command.starts_iwith(")SAVE"))  // Bugs30 #25: )SAVE from within
-                                        // ⎕EC/⎕EA persists the transient
-                                        // ⎕EC/⎕EA SI B-frame itself into
-                                        // the saved workspace, so a later
-                                        // )LOAD resurrects a phantom SI
-                                        // frame that )CHECK then reports
-                                        // as "SI not cleared".
       {
         // the command modifies the SI stack. We throw E_COMMAND_PUSHED
         // but without displaying it. That should bring us back to

@@ -203,7 +203,7 @@ UTF8_string root("/tmp");
    try
      {
        Doxy doxy(out, root);
-       doxy.gen();
+       if (doxy.get_errors() == 0)   doxy.gen();   // else: no root dir
 
        if (doxy.get_errors())
           out << "Command ]DOXY failed (" << doxy.get_errors() << " errors)"

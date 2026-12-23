@@ -3489,6 +3489,38 @@ Unbalanced left square bracket+
 
 
 
+      ⍝ ⎕PW folding of a matrix: the rows were broken at columns that
+      ⍝ were blank in the first row only, which split numbers of other
+      ⍝ rows (the items of a column are right-aligned). Now the break
+      ⍝ columns are blank in all rows (David Alden).
+      ⍝
+      ⎕PW←30
+
+
+      2 3⍴1 22222222222 333333333 44444444444444 5 66666666666666
+             1 22222222222
+           333333333
+44444444444444           5
+      66666666666666
+
+
+      2 5⍴2.25 ¯1.5E¯14J¯4.5E¯15 ¯1.5E¯14J4.5E¯15 ¯3.5E¯14J1.5E¯15 ¯3.5E¯14J¯1.5E¯15
+2.25 ¯1.5E¯14J¯4.5E¯15
+      ¯1.5E¯14J4.5E¯15
+      ¯3.5E¯14J1.5E¯15
+      ¯3.5E¯14J¯1.5E¯15
+2.25 ¯1.5E¯14J¯4.5E¯15
+      ¯1.5E¯14J4.5E¯15
+      ¯3.5E¯14J1.5E¯15
+      ¯3.5E¯14J¯1.5E¯15
+
+
+      ⎕PW←80
+
+
+
+
+
       )CLEAR
 CLEAR WS
 

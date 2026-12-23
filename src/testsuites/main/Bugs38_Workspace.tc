@@ -189,8 +189,8 @@ DUMPED ³
 
       ⎕CR 'F23_38'
 Z←F23_38
- ⎕PW←77 
- Z←⎕PW  
+⎕PW←77  
+Z←⎕PW   
 
 
       )CLEAR

@@ -169,12 +169,16 @@ ComplexCell::bif_subtract(Cell * Z, const Cell * A) const
    return ComplexCell::bif_subtract_cc(Z, A->get_complex_value(), cval());
 }
 //────────────────────────────────────────────────────────────────────────────
-/// x ÷ den ÷ s for a power of 2 s: divide by s first if s < 1, so that a
-/// subnormal x is scaled up before it is divided (Bugs41 #85)
+/// x ÷ den ÷ s for a power of 2 s and den in [1, 4). Divide by s first
+/// only if x ÷ den would be subnormal (or 0), so that a subnormal x is
+/// scaled up before it is divided (Bugs41 #85); otherwise x ÷ s may
+/// overflow although the quotient is finite, e.g. 1E308J1÷0.75 (Bugs42 #10)
 static inline APL_Float
 scaled_div(APL_Float x, APL_Float den, APL_Float s)
 {
-   return (s < 1.0) ? (x / s) / den : (x / den) / s;
+const APL_Float q = x / den;
+   if (s < 1.0 && x != 0.0 && fabs(q) < DBL_MIN)   return (x / s) / den;
+   return q / s;
 }
 //────────────────────────────────────────────────────────────────────────────
 ErrorCode
@@ -1086,8 +1090,9 @@ ComplexCell::get_near_int() const
 const APL_Float val = value.cval[0];
 const APL_Float result = round(val);
 const APL_Float diff = val - result;
-   if (diff > INTEGER_TOLERANCE)    DOMAIN_ERROR;
-   if (diff < -INTEGER_TOLERANCE)   DOMAIN_ERROR;
+const APL_Float tol = Cell::integer_tolerance(val);
+   if (diff > tol)    DOMAIN_ERROR;
+   if (diff < -tol)   DOMAIN_ERROR;
 
    if (result > 0.0)   return   APL_Integer(result + 0.3);
    else                return - APL_Integer(0.3 - result);
@@ -1121,16 +1126,9 @@ const APL_Complex z = a * b;
    return ComplexCell::zC(Z, z);
 }
 //────────────────────────────────────────────────────────────────────────────
-ErrorCode
-ComplexCell::bif_divide_cc(Cell * Z, APL_Complex a, APL_Complex b)
+APL_Complex
+ComplexCell::divide(APL_Complex a, APL_Complex b)
 {
-   if (b.real() == 0.0 && b.imag() == 0.0)
-      {
-        if (a.real() != 0.0)   return E_DOMAIN_ERROR;
-        if (a.imag() != 0.0)   return E_DOMAIN_ERROR;
-        return IntCell::z1(Z);
-      }
-
    // Smith's algorithm (avoids squaring b's components, unlike the naive
    // formula and unlike libstdc++'s std::complex<>::operator/() for some
    // versions/platforms) - confirmed directly: with the naive/library
@@ -1149,22 +1147,50 @@ ComplexCell::bif_divide_cc(Cell * Z, APL_Complex a, APL_Complex b)
 const APL_Float s = ldexp(1.0, ilogb(fabs(b.real()) >= fabs(b.imag())
                                      ? b.real() : b.imag()));
 const APL_Complex b1(b.real() / s, b.imag() / s);
-APL_Complex z;
-   if (fabs(b1.real()) >= fabs(b1.imag()))
+   struct _ { static APL_Complex smith(const APL_Complex & a,
+                                      const APL_Complex & b1, APL_Float s)
       {
-        const APL_Float r   = b1.imag() / b1.real();
-        const APL_Float den = b1.real() + r*b1.imag();
-        z = APL_Complex(scaled_div(a.real() + r*a.imag(), den, s),
-                        scaled_div(a.imag() - r*a.real(), den, s));
-      }
-   else
-      {
+        if (fabs(b1.real()) >= fabs(b1.imag()))
+           {
+             const APL_Float r   = b1.imag() / b1.real();
+             const APL_Float den = b1.real() + r*b1.imag();
+             return APL_Complex(scaled_div(a.real() + r*a.imag(), den, s),
+                                scaled_div(a.imag() - r*a.real(), den, s));
+           }
+
         const APL_Float r   = b1.real() / b1.imag();
         const APL_Float den = b1.imag() + r*b1.real();
-        z = APL_Complex(scaled_div(a.real()*r + a.imag(), den, s),
-                        scaled_div(a.imag()*r - a.real(), den, s));
+        return APL_Complex(scaled_div(a.real()*r + a.imag(), den, s),
+                           scaled_div(a.imag()*r - a.real(), den, s));
+      } };
+
+APL_Complex z = _::smith(a, b1, s);
+
+   // the numerators of Smith's algorithm (e.g. Re a + r×Im a) can overflow
+   // although the quotient is finite, e.g. 1.7E308J1.7E308÷1J1. Then
+   // divide a÷2 (exactly) and double the quotient (Bugs43 #15).
+   //
+   if ((!isfinite(z.real()) || !isfinite(z.imag())) &&
+       isfinite(a.real()) && isfinite(a.imag()))
+      {
+        z = _::smith(APL_Complex(a.real() / 2, a.imag() / 2), b1, s);
+        z = APL_Complex(z.real() * 2, z.imag() * 2);
       }
 
+   return z;
+}
+//────────────────────────────────────────────────────────────────────────────
+ErrorCode
+ComplexCell::bif_divide_cc(Cell * Z, APL_Complex a, APL_Complex b)
+{
+   if (b.real() == 0.0 && b.imag() == 0.0)
+      {
+        if (a.real() != 0.0)   return E_DOMAIN_ERROR;
+        if (a.imag() != 0.0)   return E_DOMAIN_ERROR;
+        return IntCell::z1(Z);
+      }
+
+const APL_Complex z = divide(a, b);
    if (!isfinite(z.real()))   return E_DOMAIN_ERROR;
    if (!isfinite(z.imag()))   return E_DOMAIN_ERROR;
    return ComplexCell::zC(Z, z);
@@ -1518,10 +1544,26 @@ const double qct = Workspace::get_CT();
    // But per component: an exact residue in a small component is kept,
    // e.g. 1|1000.5J5000000000000000 at ⎕CT←0 (Bugs41 #68)
    //
+   // A quotient that overflows (a non-finite component, e.g. the NaN that
+   // the complex division leaves in 1E¯300|1E10J1) counts as huge, but
+   // one that underflows to 0J0 (e.g. 1E300|1E¯30J1E¯30) does not: its
+   // residue is B (Bugs42 #9)
+   //
    {
      const APL_Float qr = fabs(quot.real());
      const APL_Float qi = fabs(quot.imag());
-     if ((qr > 4.5E15 || qr == 0.0) && (qi > 4.5E15 || qi == 0.0))
+
+     // a component that overflows (e.g. the real part of 1E300J1÷1E¯10)
+     // makes the whole residue 0. Do not depend on the other component:
+     // the complex division of x86-64 leaves a NaN in it, but that of
+     // 32-bit x86 (x87) the exact finite value, e.g. 1E10, which then made
+     // 1E¯10|1E300J1 a DOMAIN ERROR on 32-bit machines (Bill Heagy).
+     //
+     if (!isfinite(qr) || !isfinite(qi))   return IntCell::z0(Z);
+
+     const bool huge_r = !isfinite(qr) || qr >= FIRST_INTEGRAL_DOUBLE;
+     const bool huge_i = !isfinite(qi) || qi >= FIRST_INTEGRAL_DOUBLE;
+     if ((huge_r || huge_i) && (huge_r || qr == 0.0) && (huge_i || qi == 0.0))
         return IntCell::z0(Z);
    }
 
@@ -1535,15 +1577,22 @@ const double qct = Workspace::get_CT();
             fabs(quot.imag() - ni) <= tolerance)   return IntCell::z0(Z);
 
         // a quotient that is a Gaussian integer within ⎕CT, like
-        // Cell::integral_within() on the real path, e.g. 3|2.9999999999999J3
-        // (instead of B being tolerantly equal to A×⌊B÷A, Bugs40 #45)
+        // Cell::tolerantly_integral() on the real path, e.g.
+        // 3|2.9999999999999J3 (instead of B being tolerantly equal to
+        // A×⌊B÷A, Bugs40 #45).
         //
-        // A nearby Gaussian integer 0 is never a match, like on the real
-        // path, e.g. 1E14|1J1 is 1J1 (Bugs41 #21)
+        // This includes the Gaussian integer 0 (as on the real path and
+        // in ISO 13751), e.g. 1E14|1J1 is 0 like 1E14|1E0 (formerly 0 was
+        // never a match, Bugs41 #21, so that A|B was not symmetric
+        // around 0).
         //
-        if ((nr != 0.0 || ni != 0.0) &&
-            fabs(quot.real() - nr) < qct &&
-            fabs(quot.imag() - ni) < qct)   return IntCell::z0(Z);
+        if (nr == 0.0 && ni == 0.0)
+           {
+             if (fabs(quot.real()) <= qct && fabs(quot.imag()) <= qct)
+                return IntCell::z0(Z);
+           }
+        else if (fabs(quot.real() - nr) < qct &&
+                 fabs(quot.imag() - ni) < qct)   return IntCell::z0(Z);
       }
 
    // complex floor of quot
@@ -1970,27 +2019,34 @@ double z_i;
 //════════════════════════════════════════════════════════════════════════════
 //════════════════════════════════════════════════════════════════════════════
 //════════════════════════════════════════════════════════════════════════════
+// The zV() factories store a value in the smallest cell type that holds it
+// EXACTLY: a float only becomes an IntCell if it IS an integer (in the
+// int64_t range), and a complex only becomes real if its imaginary part IS 0.
+// They formerly used INTEGER_TOLERANCE (an absolute 1E¯10) and thereby
+// silently changed computed results, e.g. 3E¯12 → 0 or 1.00000000001 → 1
+// (A∘B, A⊥B, ...). No tolerance must be applied here.
+//
 ErrorCode
 ComplexCell::zV(Cell * Z, APL_Float flt)
 {
-   if (!Cell::is_near_int64_t(flt))   return FloatCell::zF(Z, flt);
+   if (flt <= LARGE_INT && flt >= SMALL_INT && flt == nearbyint(flt))
+      return IntCell::zI(Z, APL_Integer(flt));
 
-   return flt < 0 ? IntCell::zI(Z, -int64_t(0.5 - flt))
-                  : IntCell::zI(Z,  int64_t(0.5 + flt));
+   return FloatCell::zF(Z, flt);   // incl. NaN (all comparisons above fail)
 }
 //──────────────────────────────────────────────────────────────────────────
 ErrorCode
 ComplexCell::zV(Cell * Z, APL_Complex cpx)
 {
-   return Cell::is_near_zero(cpx.imag()) ? ComplexCell::zV(Z, cpx.real())
-                                   : ComplexCell::zC(Z, cpx);
+   return cpx.imag() == 0.0 ? ComplexCell::zV(Z, cpx.real())
+                            : ComplexCell::zC(Z, cpx);
 }
 //──────────────────────────────────────────────────────────────────────────
 ErrorCode
 ComplexCell::zV(Cell * Z, APL_Float real, APL_Float imag)
 {
-   return Cell::is_near_zero(imag) ? ComplexCell::zV(Z, real)
-                             : ComplexCell::zC(Z, real, imag);
+   return imag == 0.0 ? ComplexCell::zV(Z, real)
+                      : ComplexCell::zC(Z, real, imag);
 }
 //════════════════════════════════════════════════════════════════════════════
 

@@ -529,3 +529,116 @@ OK      - no duplicate parents
 
       )ERASE A C SV_MM
 
+      ⍝ A ≡ B of structured values compares the members by name, not by their
+      ⍝ rows in the member tables. a and i are in the same row of an 8-row table,
+      ⍝ so the member inserted second goes to the next free row.
+      ⍝
+      EQ_P.a←1 ◊ EQ_P.i←2
+
+
+      EQ_Q.i←2 ◊ EQ_Q.a←1
+
+
+      EQ_P≡EQ_Q
+1
+
+
+      EQ_P≢EQ_Q
+0
+
+
+      (⊂EQ_P)≡⊂EQ_Q
+1
+
+
+      EQ_P EQ_Q≡EQ_Q EQ_P
+1
+
+
+      (EQ_P EQ_Q)⍳⊂EQ_Q
+1
+
+
+      ⍝ the same members in tables of different sizes (a table grows, but
+      ⍝ does not shrink when members are erased)
+      ⍝
+      EQ_R.a←1 ◊ EQ_R.b←2
+
+
+      EQ_S.a←1 ◊ EQ_S.b←2 ◊ EQ_S.c←3 ◊ EQ_S.d←4 ◊ EQ_S.e←5 ◊ EQ_S.f←6 ◊ EQ_S.g←7 ◊ EQ_S.h←8 ◊ EQ_S.i←9
+
+
+      )ERASE EQ_S.c EQ_S.d EQ_S.e EQ_S.f EQ_S.g EQ_S.h EQ_S.i
+
+
+      ⍴EQ_R ◊ ⍴EQ_S
+8 2
+16 2
+
+
+      EQ_R≡EQ_S
+1
+
+
+      EQ_R≢EQ_S
+0
+
+
+      ⍝ nested structured values
+      ⍝
+      EQ_U.s←EQ_P ◊ EQ_U.k←0
+
+
+      EQ_V.k←0 ◊ EQ_V.s←EQ_Q
+
+
+      EQ_U≡EQ_V
+1
+
+
+      ⍝ different members or values
+      ⍝
+      EQ_T.a←1
+
+
+      EQ_P≡EQ_T
+0
+
+
+      EQ_T.i←2.5
+
+
+      EQ_P≡EQ_T
+0
+
+
+      EQ_P≢EQ_T
+1
+
+
+      ⍝ a structured value does not match a plain matrix with the same cells
+      ⍝
+      EQ_M←(⍴EQ_P)⍴,EQ_P
+
+
+      EQ_P≡EQ_M
+0
+
+
+      EQ_M≡EQ_P
+0
+
+
+      EQ_P≢EQ_M
+1
+
+
+      )ERASE EQ_P EQ_Q EQ_R EQ_S EQ_T EQ_U EQ_V EQ_M
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+

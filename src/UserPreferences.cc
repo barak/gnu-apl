@@ -20,6 +20,8 @@
 
 /** @file **/
 
+#include <algorithm>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -287,7 +289,8 @@ UserPreferences::usage(const char * prog)
 "    --TL file ...        run the testcases listed in each file (one per\n"
 "                         line, like -T; empty lines and lines starting with\n"
 "                         # or ⍝ are ignored), or in file/zzzz_selection if\n"
-"                         file is a directory (a test suite). The files end\n"
+"                         file is a directory (a test suite; its .tc files\n"
+"                         that are not listed are reported). The files end\n"
 "                         at the next option or --\n"
 #ifndef WINDOWS
 "    -u UID               run as user UID (root only)\n"
@@ -642,6 +645,9 @@ protected:
 /// it as file \b zzzz_selection. Names in the test list are relative to the
 /// directory of the test list file. Empty lines and lines starting with #
 /// or ⍝ are ignored, and so are leading and trailing blanks.
+/// For a test suite, the .tc files in its directory that are not listed (and
+/// are therefore not run) are reported, since a new testcase is easily
+/// forgotten in zzzz_selection.
 /// @param list_file  set to the name of the test list file that was read
 /// @return false if the test list file cannot be opened
 static bool
@@ -649,7 +655,8 @@ add_test_list(const char * list, UTF8_string & list_file)
 {
    list_file = UTF8_string(list);
 struct stat st;
-   if (stat(list, &st) == 0 && S_ISDIR(st.st_mode))   // a test suite
+const bool is_suite = stat(list, &st) == 0 && S_ISDIR(st.st_mode);
+   if (is_suite)   // a test suite
       {
         if (list_file.size() && list_file.back() != '/')   list_file << "/";
         list_file << "zzzz_selection";
@@ -665,6 +672,7 @@ UTF8_string dir;
    if (const char * slash = strrchr(list_file.c_str(), '/'))
       dir = UTF8_string(list_file.c_str(), slash + 1 - list_file.c_str());
 
+std::vector<std::string> listed;   // the testcase files in the test list
 std::string line;
 bool first_line = true;
    while (std::getline(test_list, line))
@@ -690,9 +698,38 @@ bool first_line = true;
         UTF8_string filename;
         if (line[0] != '/')   filename = dir;   // relative to the test list
         filename << UTF8_string(line.c_str());
+        listed.push_back(std::string(filename.c_str()));
         InputFile fam(filename, 0, true, true, false, no_LX);
         InputFile::files_todo.push_back(fam);
         InputFile::files_orig.push_back(fam);
+      }
+
+   // report the .tc files of a test suite that are not in its test list
+   //
+   if (is_suite)
+      {
+        std::vector<std::string> unlisted;
+        if (DIR * d = opendir(list))
+           {
+             while (const dirent * entry = readdir(d))
+                {
+                  const std::string name(entry->d_name);
+                  if (name.size() <= 3 ||
+                      name.compare(name.size() - 3, 3, ".tc"))   continue;
+                  const std::string filename =
+                                    std::string(dir.c_str()) + name;
+                  bool found = false;
+                  loop(l, listed.size())
+                      if (listed[l] == filename)   { found = true;   break; }
+                  if (!found)   unlisted.push_back(filename);
+                }
+             closedir(d);
+           }
+
+        std::sort(unlisted.begin(), unlisted.end());
+        loop(u, unlisted.size())
+           CERR << "NOTE: " << unlisted[u] << " is not in " << list_file
+                << " (inactive)" << endl;
       }
 
    return true;
@@ -1502,7 +1539,7 @@ const char * apl_args = args[1];   // the args after e.g. /usr/bin/apl
        {
          // skip leading whitespace
          //
-         while (*apl_args && *apl_args <= ' ')   ++apl_args;
+         while (*apl_args && UTF8(*apl_args) <= ' ')   ++apl_args;
 
          if (*apl_args == 0)   break;
 
@@ -1514,7 +1551,9 @@ const char * apl_args = args[1];   // the args after e.g. /usr/bin/apl
             }
 
          if (!strncmp(apl_args, "--", 2) &&
-               apl_args[2] <= ' ')   // "--" somewhere in apl_args
+               UTF8(apl_args[2]) <= ' ')   // "--" somewhere in apl_args
+                                              // (UTF8: --ü is not "--",
+                                              // Bugs43 #47)
             {
               expanded_args.insert(expanded_args.begin() + index++, "--");
               ++script_argc;
@@ -1795,7 +1834,7 @@ int file_profile = 0;   // the current profile in the preferences file
 
          // skip leading spaces
          //
-         while (*s && *s <= ' ')   ++s;
+         while (*s && UTF8(*s) <= ' ')   ++s;
 
          if (*s == 0)     continue;   // empty line
          if (*s == '#')   continue;   // comment line
@@ -1828,7 +1867,9 @@ int file_profile = 0;   // the current profile in the preferences file
                    d+80, d+81, d+82, d+83, d+84, d+85, d+86, d+87, d+88, d+89,
                    d+90, d+91, d+92, d+93, d+94, d+95, d+96, d+97, d+98, d+99);
 
-         if (count < 2)
+         // NO-XMODMAP is the only option that can be given without a value
+         //
+         if (count < 2 && !(count == 1 && !strcasecmp(opt, "NO-XMODMAP")))
             {
               CERR << "bad tag or value at line " << line
                    << " of config file " << filename << " (ignored)" << endl;
@@ -1872,7 +1913,7 @@ int file_profile = 0;   // the current profile in the preferences file
          int sargs_idx = 0;
          for (;;)
             {
-              while (*p && *p <= ' ')   ++p;    // discard leading whitespace
+              while (*p && UTF8(*p) <= ' ')   ++p;    // discard leading whitespace
               if (*p == 0)   break;
 
               if (p[0] == '/' && p[1] == '/')   break;   // comment
@@ -2072,8 +2113,10 @@ int file_profile = 0;   // the current profile in the preferences file
               // the rest of the line (a path may contain blanks; only its
               // first word was used, Bugs39 #80)
               //
+              // UTF8: a byte ≥ 0x80 is no white space (Bugs42 #36)
+              //
               const char * path = full_line.c_str() + strlen(opt);
-              while (*path && *path <= ' ')   ++path;
+              while (*path && UTF8(*path) <= ' ')   ++path;
               UTF8_string arg_utf(path);
 
               // but a # or // after white space starts a comment, like for
@@ -2204,9 +2247,9 @@ int file_profile = 0;   // the current profile in the preferences file
               keyboard_layout_file = UTF8_string(arg);
             }
          else if (!strcasecmp(opt, "NO-XMODMAP"))
-              {
-                no_xmodmap = true;
-              }
+            {
+              no_xmodmap = !no;   // NO-XMODMAP [ YES | NO ], default YES
+            }
          else if (!strcasecmp(opt, "CONTROL-Ds-TO-EXIT"))
             {
               control_Ds_to_exit = atoi(arg);
@@ -2357,7 +2400,7 @@ int line = 0;
 
          // skip leading spaces
          //
-         while (*s && *s <= ' ')   ++s;
+         while (*s && UTF8(*s) <= ' ')   ++s;
 
          if (*s == 0)     continue;   // empty line
          if (*s == '#')   continue;   // comment line or #undef

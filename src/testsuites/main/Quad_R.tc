@@ -34,6 +34,200 @@ SYNTAX ERROR+
 FA[1]  Z←(R×1 2)+7(13(12+))
                           ^
 
+      ⍝ ⎕L AND ⎕R OF FAILED LINES, ⍎, OPERATORS, AND DEFINED FUNCTIONS
+      ]FILE_CTL SKIP_APL2
+
+
+      )SIC
+
+
+      ⍝ ⎕L and ⎕R (read and assigned) are the arguments of the failed
+      ⍝ primitive of the newest failed )SI entry: a failed immediate
+      ⍝ execution line,
+      2×1÷0
+DOMAIN ERROR
+      2×1÷0
+        ^^
+
+
+      ⎕L ⎕R
+1 0
+
+
+      ⎕R←4
+
+
+      →''
+0.5
+
+
+      ⍝ a failed ⍎,
+      ⍎'1÷0'
+DOMAIN ERROR
+      1÷0
+      ^^
+
+
+      ⎕L ⎕R
+1 0
+
+
+      ⎕R←4
+
+
+      →''
+0.25
+
+
+      ⍝ a derived function (here: of a primitive operator),
+      1 2 3+.×4 5
+LENGTH ERROR+
+      1 2 3+.×4 5
+      ^    ^
+
+
+      ⎕L ⎕R
+ 1 2 3  4 5 
+
+
+      ⎕L←4 5
+
+
+      →''
+41
+
+
+      ⍝ a primitive inside a derived function (B of ÷/ only),
+      ÷/1 0
+DOMAIN ERROR
+      ÷/1 0
+      ^
+
+
+      ⎕R
+1 0
+
+
+      ⎕R←4 2
+
+
+      →''
+2
+
+
+      ⍝ a primitive inside a defined function,
+∇Z←QR_FUN B
+ Z←B÷0
+∇
+
+
+      QR_FUN 8
+DOMAIN ERROR
+QR_FUN[1]  Z←B÷0
+             ^^
+
+
+      ⎕L ⎕R
+8 0
+
+
+      ⎕R←2
+
+
+      →''
+4
+
+
+      ⍝ a primitive inside a defined operator,
+∇Z←A (LO QR_DOP) B
+ Z←A LO B
+∇
+
+
+      1 2 (+QR_DOP) 3 4 5
+LENGTH ERROR+
+QR_DOP[1]  Z←A LO B
+             ^ ^
+
+
+      )SIS
+QR_DOP[1]  Z←A LO B
+             ^ ^
+*  1 2 (+QR_DOP) 3 4 5
+   ^
+
+
+      ⎕L ⎕R
+ 1 2  3 4 5 
+
+
+      ⎕R←3 4
+
+
+      →''
+4 6
+
+
+      ⍝ a defined function called with a wrong valence,
+      1 QR_FUN 2
+VALENCE ERROR
+      1 QR_FUN 2
+      ^ ^
+
+
+      ⎕L ⎕R
+1 2
+
+
+      →
+
+
+      ⍝ and a failed immediate execution line above a suspended function:
+      ⍝ ⎕R← changes the line, not the function below it
+      QR_FUN 10
+DOMAIN ERROR
+QR_FUN[1]  Z←B÷0
+             ^^
+
+
+      2×1÷0
+DOMAIN ERROR
+      2×1÷0
+        ^^
+
+
+      ⎕L ⎕R
+1 0
+
+
+      ⎕R←4
+
+
+      →''
+0.5
+
+
+      )SIS
+QR_FUN[1]  Z←B÷0
+             ^^
+*  QR_FUN 10
+   ^
+
+
+      ⎕L ⎕R
+10 0
+
+
+      ⎕R←5
+
+
+      →''
+2
+
+
+      ]FILE_CTL NO_SKIP
+
+
       ⍝ ==================================
 
       )SIC

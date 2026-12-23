@@ -509,12 +509,18 @@ Function_PC right_pc = pcs.low;
    // left end of statement ≤ left end of phrase ≤ right end of phrase
    //                       ≤ right end of statement
    //
+   // The PCs of the phrase are only used for the error display. A token of
+   // a (damaged) )LOADed parser stack may have any pc (Bugs42 #7), so put
+   // a PC outside the statement to its nearest end instead of asserting.
+   //
    if (left_pc != Function_PC_invalid)
       {
         const Function_PC stat_left  = stat_after[stat_after.size() - 1].get_PC();
         const Function_PC stat_right = stat_after[0].get_PC();
-        Assert(stat_left <= left_pc && left_pc <= right_pc &&
-               right_pc <= stat_right);
+        if (left_pc  < stat_left)    left_pc  = stat_left;
+        if (left_pc  > stat_right)   left_pc  = stat_right;
+        if (right_pc < left_pc)      right_pc = left_pc;
+        if (right_pc > stat_right)   right_pc = stat_right;
       }
 
 const Function_PC leftmost = Function_PC(failed_statement.size() - 1);
@@ -721,6 +727,41 @@ int count = 0;
    return count;
 }
 //────────────────────────────────────────────────────────────────────────────
+ShapeItem
+Executable::next_statement_diamond(const UCS_string & text, ShapeItem from)
+{
+   // return the position of the next ◊ (at or after from) that ends a
+   // statement of text, or of the ⍝ of a comment (which ends the statement
+   // and the line), or text.size() if there is none. A ◊ in a string
+   // ('...', "...", or «...»), in a lambda {...}, or in a comment is not one.
+   //
+int curly = 0;   // lambda nesting
+   for (ShapeItem t = from; t < text.ssize(); ++t)
+       {
+         const Unicode uni = text[t];
+         if (uni == UNI_SINGLE_QUOTE)   // '...' ('' is two strings)
+            {
+              for (++t; t < text.ssize() && text[t] != UNI_SINGLE_QUOTE;)
+                  ++t;
+            }
+         else if (uni == UNI_DOUBLE_QUOTE)   // "..." with \ escapes
+            {
+              for (++t; t < text.ssize() && text[t] != UNI_DOUBLE_QUOTE; ++t)
+                  if (text[t] == UNI_BACKSLASH)   ++t;
+            }
+         else if (uni == UNI_LEFT_DAQ)   // «...»
+            {
+              for (++t; t < text.ssize() && text[t] != UNI_RIGHT_DAQ;)   ++t;
+            }
+         else if (uni == UNI_L_CURLY)   ++curly;
+         else if (uni == UNI_R_CURLY)   { if (curly)   --curly; }
+         else if (uni == UNI_COMMENT && curly == 0)   return t;   // comment
+         else if (curly == 0 && Avec::is_DIAMOND(uni))   return t;
+       }
+
+   return text.size();
+}
+//────────────────────────────────────────────────────────────────────────────
 UCS_string
 Executable::statement_text(Prefix_PC pc) const
 {
@@ -757,24 +798,23 @@ int stats_before = 0;
          else if (body[p].get_tag() == TOK_RETURN_EXEC)   ++stats_before;
        }
 
-int tidx = 0;
-   while(tidx < line_txt.ssize())
+   // the statement starts after the stats_before'th statement ◊ (not a
+   // ◊ in a string, in a lambda, or in a comment, e.g. ⍎'A ◊ B')
+   //
+ShapeItem tidx = 0;
+   while (stats_before > 0 && tidx < line_txt.ssize())
       {
-        if (stats_before == 0)   break;
-        if ( Avec::is_DIAMOND(line_txt[tidx++])   // ◊ xxx
-           )   --stats_before;
+        tidx = next_statement_diamond(line_txt, tidx) + 1;
+        --stats_before;
       }
 
    // skip leading spaces
    //
    while (tidx < line_txt.ssize() && line_txt[tidx] == ' ')   ++tidx;
 
+const ShapeItem tend = next_statement_diamond(line_txt, tidx);
 UCS_string ret;
-   while (tidx < line_txt.ssize())
-      {
-        if (Avec::is_DIAMOND(line_txt[tidx]))    break;
-        ret << line_txt[tidx++];
-      }
+   while (tidx < tend)   ret << line_txt[tidx++];
 
    // skip trailing spaces
    //
@@ -1416,6 +1456,14 @@ TokenClass prev_class = TC_END;   // the class of the token left of body[b]
          //
          if (t.get_tag() == TOK_END && at_stmt_start)   continue;
 
+         // the statements of a lambda written on a traced line are not
+         // traced: ⎕TRACE belongs to the lines of the defined function,
+         // not to the lambda (which can outlive the trace, e.g. G←{...})
+         // (Bugs43 #21)
+         //
+         if (t.get_tag() == TOK_END && t.get_int_val() == 1)
+            t.set_int_val(0);
+
          // figure the signature by looking for ⍺, ⍶, ⍵, ⍹, and χ
          // and complain about ◊ and →
          switch(t.get_tag())
@@ -1712,13 +1760,16 @@ Token_string output;   // in reverse order
                   //
                   if (output.size() && output.back().get_tag() == TOK_END)
                      {
-                       const Token_loc prev_end(Token(tag_end, tr),
-                                                output.back());
+                       Token cond(tag_end, tr);
+                       cond.set_int_val2(trace ? 1 : 0);   // Bugs43 #43
+                       const Token_loc prev_end(cond, output.back());
                        output.back().copy(prev_end, LOC);
                      }
                   else
                      {
-                       output.emplace_back(Token(tag_end, tr), pc_end);
+                       Token cond(tag_end, tr);
+                       cond.set_int_val2(trace ? 1 : 0);   // Bugs43 #43
+                       output.emplace_back(cond, pc_end);
                      }
                 }
               ++idx;
@@ -1727,7 +1778,13 @@ Token_string output;   // in reverse order
            {
              // output.back() is the leftmost token of the statement
              //
-             const Token_loc stat_end(Token(tag_end, tr), output.back());
+             // a COND token (tr < 0) keeps the trace flag of the line in
+             // its int_val2, since its int value becomes a jump target
+             // (Bugs43 #43)
+             //
+             Token end_tok(tag_end, tr);
+             if (tr < 0)   end_tok.set_int_val2(trace ? 1 : 0);
+             const Token_loc stat_end(end_tok, output.back());
              if (tr < 0 || diamond_len || get_parse_mode() != PM_EXECUTE)
                 {
                   output.push_back(stat_end);

@@ -73,6 +73,8 @@
   crdef(51, int_to_hex             , "Zs ← 51 ⎕CR Bi  ⍝ Zs[IDX] is (lowercase) hex of int Bi[IDX], 2's complement if < 0" )
   crdef(52, crc32                  , "Zi ← 52 ⎕CR Bb  ⍝ Zi is the CRC32 (as an integer scalar) of byte vector Bb"        )
   crdef(53, crc32_hex              , "Zs ← 53 ⎕CR Bb  ⍝ Zs is the CRC32 (as 8 uppercase hex digits) of byte vector Bb"   )
+  crdef(54, SI_entry_to_var        , "Zs ← 54 ⎕CR Bi  ⍝ )SI entry at level Bi → new variable ∆TMP_N; Zs is its name")
+  crdef(55, var_to_SI_entry        , "Z  ← 55 ⎕CR Bs  ⍝ push the )SI entries in variables Bs (from 54 ⎕CR) again")
 #else
  #error "macro crdef() was not #define'd"
 #endif

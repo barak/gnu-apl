@@ -179,10 +179,11 @@ NO )MORE ERROR INFO
       ⍝ calls exit(), B's own outcome (result or error) is then lost.
       ⍝
       ⍝ Blake's )SAVE claim (a "*" )SI frame saved into the workspace)
-      ⍝ reproduces, but identically for a plain ⍎')SAVE ...' without
-      ⍝ ⎕EB -- see Quad_EA.tc; it is )SAVE's own frame handling.
+      ⍝ reproduced, but identically for a plain ⍎')SAVE ...' without
+      ⍝ ⎕EB. Since 2026-12-03, ⍎ refuses )SAVE and )DUMP with a DOMAIN
+      ⍝ ERROR (also in A of ⎕EB) -- see Quad_EA.tc.
       ⍝
-      ⍝ )OFF/)CLEAR/)SAVE can't be run for real in this shared-process
+      ⍝ )OFF/)CLEAR can't be run for real in this shared-process
       ⍝ suite; )SIC takes the identical E_COMMAND_PUSHED path and is
       ⍝ safe here. It must reach Command.cc silently (no DOMAIN ERROR);
       ⍝ the whole ⎕EB statement never completes, so B's result (4) is

@@ -86,6 +86,46 @@
 1 1 1 1
 1 1 1 1
 
-      )ERASE cA cB mA mB nA nB pA pB
+      ⍝ A∘B must not round results that are close to an integer
+      ⍝ (formerly INTEGER_TOLERANCE turned 3E¯12 into 0 and 1.00000000001 into 1)
+      (1 2⍴1E¯6 2E¯6)∘2 1⍴1E¯6 1E¯6
+3E¯12
+
+
+      ⎕PP←17 ◊ (1 2⍴1 1E¯11)∘2 1⍴1 1
+1.00000000001
+
+
+      ⍝ A∘B sums from right to left, like A +.× B; both give identical results
+      ⍝ (David Alden: f(x) = x⁵ - 2x⁴ - 3x³ + 4x² + 5x - 6 near its real root)
+      ⊢qP←¯6 5 4 ¯3 ¯2 1 ∘ ⍉1,2.36776876141549609 2.36776876141∘.*⍳5
+1.0658141036401503E¯14 ¯1.3434409140700154E¯10
+
+
+      qP ≡ 1 2⍴¯6 5 4 ¯3 ¯2 1 +.× ⍉1,2.36776876141549609 2.36776876141∘.*⍳5
+1
+
+
+      ⊢qC←0 ¯1 2 ¯3 4 5 ∘ ⍉1,0.48563905942389751 0.088041785669633332J0.52344104604583086∘.*⍳5
+3.3306690738754696E¯16 9.4368957093138306E¯16J¯1.1102230246251565E¯16
+
+
+      qC ≡ 1 2⍴0 ¯1 2 ¯3 4 5 +.× ⍉1,0.48563905942389751 0.088041785669633332J0.52344104604583086∘.*⍳5
+1
+
+
+      ⎕PP←10
+
+
+      ⍝ integer A∘B is exact; integer overflow gives a float (like A +.× B)
+      (1 2⍴9223372036854775807 0)∘2 1⍴1 5
+9223372036854775807
+
+
+      (1 2⍴9E18 9E18)∘2 1⍴1 1
+1.8E19
+
+
+      )ERASE cA cB mA mB nA nB pA pB qP qC
       )CHECK BRIEF
 

@@ -149,8 +149,18 @@ ScalarFunction::do_eval_fill_AB(cValue_R A, cValue_R B) const
    if (A.is_empty() || B.is_empty())
       {
         const Shape & shape_Z = B.is_empty() ? B.get_shape() : A.get_shape();
-        Value_P Z1 = fill_items(*Bif_F12_TAKE::first(A),
-                                *Bif_F12_TAKE::first(B), A.is_empty());
+        const Value_P A1 = Bif_F12_TAKE::first(A);
+        const Value_P B1 = Bif_F12_TAKE::first(B);
+
+        // the item of the empty argument. If both arguments are empty, then
+        // the item that is itself empty (if only one is), like A f¨B and
+        // A∘.f B, which apply f to the items, so that A+B, B+A, A+¨B and
+        // A∘.+B agree (Bugs43 #46); otherwise the item of A.
+        //
+        bool prefer_A = A.is_empty();
+        if (A.is_empty() && B.is_empty() &&
+            B1->is_empty() && !A1->is_empty())   prefer_A = false;
+        Value_P Z1 = fill_items(*A1, *B1, prefer_A);
         Value_P Z(shape_Z, LOC);
         Z->set_ravel_Value(0, Z1.get());
         Z->check_value(LOC);
@@ -158,9 +168,10 @@ ScalarFunction::do_eval_fill_AB(cValue_R A, cValue_R B) const
       }
 
    // A and B are the (non-empty) items ↑A and ↑B of the empty arguments,
-   // e.g. from A f¨B, A∘.f B, or A g.f B.
+   // e.g. from A f¨B, A∘.f B, or A g.f B, whose caller has set
+   // fill_prefer_A (Bugs42 #34).
    //
-   return Token(TOK_APL_VALUE1, fill_items(A, B, false));
+   return Token(TOK_APL_VALUE1, fill_items(A, B, fill_prefer_A));
 }
 //────────────────────────────────────────────────────────────────────────────
 Value_P

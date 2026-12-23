@@ -1,0 +1,522 @@
+⍝ Quad_CR54.tc
+⍝ ----------------------------------
+      ⍝ 54 ⎕CR B: )SI entry at level B → structured variable ∆TMP_N
+      ⍝
+∇Z←A CR54_G B;L;M
+ L←'local L'
+ Z←A+CR54_F B
+∇
+
+
+∇Z←CR54_F B;K;⎕IO
+ ⎕IO←0
+ K←B×10
+ Z←K÷0
+∇
+
+
+      1 CR54_G 2 3
+DOMAIN ERROR
+CR54_F[3]  Z←K÷0
+             ^^
+
+
+      )SIS
+CR54_F[3]  Z←K÷0
+             ^^
+CR54_G[2]  Z←A+CR54_F B
+           ^
+*  1 CR54_G 2 3
+   ^
+
+
+      N←54 ⎕CR 2
+
+
+      N
+∆TMP_1
+
+
+      T←⍎N
+
+
+      T.level
+2
+
+
+      T.PC
+13
+
+
+      T.line
+3
+
+
+      T.executable.parse_mode
+FUNCTION
+
+
+      T.executable.function
+.kind:         ┌→──────┐
+               │defined│
+               └───────┘
+
+.name:         ┌→─────┐
+               │CR54_F│
+               └──────┘
+
+.symbol_level: 0
+
+
+
+      T.executable.text
+ Z←CR54_F B;K;⎕IO  ⎕IO←0  K←B×10  Z←K÷0 
+
+
+      T.error.name
+DOMAIN ERROR
+
+
+      T.error.error_line_2
+CR54_F[3]  Z←K÷0
+
+
+      T.locals
+.L1: □
+.L1.name:       ┌→┐
+                │Z│
+                └─┘
+
+.L1.name_class: 0
+
+.L2: □
+.L2.name:       ┌→┐
+                │B│
+                └─┘
+
+.L2.name_class: 2
+
+.L2.value:      ┌→──┐
+                │2 3│
+                └∼──┘
+
+.L3: □
+.L3.name:       ┌→┐
+                │K│
+                └─┘
+
+.L3.name_class: 2
+
+.L3.value:      ┌→────┐
+                │20 30│
+                └∼────┘
+
+.L4: □
+.L4.name:       ┌→──┐
+                │⎕IO│
+                └───┘
+
+.L4.name_class: 2
+
+.L4.value:      0
+
+
+
+      T.EB_B_failure
+
+
+
+      T.owns_lambda
+0
+
+
+      T.safe_execution_depth
+0
+
+
+      T.void_on_orphan_branch
+0
+
+
+      (39 ⎕CR T.current_stack.tokens)[;⎕IO]
+ T1 T3 T2 
+
+
+      T.current_stack.tokens.T1
+.PC:       4
+
+.tag:      1090848527
+
+.tag_name: ┌→─────────────┐
+           │TOK_APL_VALUE1│
+           └──────────────┘
+
+.value:    0
+
+
+
+      T.current_stack.tokens.T2
+.PC:       3
+
+.function: □
+.function.id:   17411
+
+.function.kind: ┌→────────┐
+                │primitive│
+                └─────────┘
+
+.function.name: ┌→┐
+                │÷│
+                └─┘
+
+.tag:      1141049607
+
+.tag_name: ┌→─────────────┐
+           │TOK_F12_DIVIDE│
+           └──────────────┘
+
+
+
+      G←⍎'SI_entry_to_var' ⎕CR 1
+
+
+      G.executable.function.name
+CR54_G
+
+
+      G.locals.L4
+.name:       ┌→┐
+             │L│
+             └─┘
+
+.name_class: 2
+
+.value:      ┌→──────┐
+             │local L│
+             └───────┘
+
+
+
+      G.locals.L2.value
+1
+
+
+      G.error.code
+0
+
+
+      (39 ⎕CR G.current_stack.tokens)[;⎕IO]
+ T1 
+
+
+      G.current_stack.tokens.T1
+.PC:       4
+
+.tag:      1392836627
+
+.tag_name: ┌→────────────┐
+           │TOK_SI_PUSHED│
+           └─────────────┘
+
+
+
+      I←⍎54 ⎕CR 0
+
+
+      I.executable.parse_mode
+STATEMENT_LIST
+
+
+      I.executable.text
+1 CR54_G 2 3
+
+
+      ⍝ the body (B1, B2, ...) to which the PC refers (55 ⎕CR makes the
+      ⍝ immediate execution line again from its text and checks the body)
+      IB←I.executable.body
+
+
+      IB.B1.tag_name IB.B2.tag_name IB.B3.tag_name IB.B4.tag_name IB.B5.tag_name
+ TOK_APL_VALUE3 TOK_SYMBOL TOK_APL_VALUE1 TOK_ENDL TOK_RETURN_STATS 
+
+
+      IB.B1.value IB.B2.symbol IB.B3.value
+ 2 3  CR54_G 1 
+
+
+      I.locals
+
+
+      ⍝ the names ∆TMP_N are unused names
+      )ERASE ∆TMP_2
+
+
+      54 ⎕CR 0
+∆TMP_2
+
+
+      54 ⎕CR 4
+DOMAIN ERROR+
+      54 ⎕CR 4
+      ^  ^
+
+
+      )MORE
+54 ⎕CR B: no )SI entry at level B=4
+
+
+      )SIC
+
+
+      ⍝ errors
+      54 ⎕CR 9
+DOMAIN ERROR+
+      54 ⎕CR 9
+      ^  ^
+
+
+      )MORE
+54 ⎕CR B: no )SI entry at level B=9
+
+
+      54 ⎕CR ¯1
+DOMAIN ERROR+
+      54 ⎕CR ¯1
+      ^  ^
+
+
+      54 ⎕CR 1 2
+LENGTH ERROR
+      54 ⎕CR 1 2
+      ^  ^
+
+
+      54 ⎕CR 1.5
+DOMAIN ERROR
+      54 ⎕CR 1.5
+      ^  ^
+
+
+      54 ⎕CR 'a'
+DOMAIN ERROR
+      54 ⎕CR 'a'
+      ^  ^
+
+
+      54 ⎕CR 1 1⍴0
+RANK ERROR
+      54 ⎕CR 1 1⍴0
+      ^  ^
+
+
+      )SIC
+
+
+      ⍝ lambdas
+      3 {⍺÷⍵} 0
+DOMAIN ERROR
+λ1[1]  λ←⍺÷⍵
+         ^^
+
+
+      W←⍎54 ⎕CR 1
+
+
+      W.executable.function
+.kind: ┌→─────┐
+       │lambda│
+       └──────┘
+
+.name: ┌→─┐
+       │λ1│
+       └──┘
+
+.text: ┌→─────────────────┐
+       │┌→───────┐ ┌→────┐│
+       ││λ←⍺ λ1 ⍵│ │λ←⍺÷⍵││
+       │└────────┘ └─────┘│
+       └ϵ─────────────────┘
+
+
+
+      W.locals
+.L1: □
+.L1.name:       ┌→┐
+                │λ│
+                └─┘
+
+.L1.name_class: 0
+
+.L2: □
+.L2.name:       ┌→┐
+                │⍺│
+                └─┘
+
+.L2.name_class: 2
+
+.L2.value:      3
+
+.L3: □
+.L3.name:       ┌→┐
+                │⍵│
+                └─┘
+
+.L3.name_class: 2
+
+.L3.value:      0
+
+
+
+      )SIC
+
+
+      CR54_L←{⍺÷⍵}
+
+
+      3 CR54_L 0
+DOMAIN ERROR
+CR54_L[1]  λ←⍺÷⍵
+             ^^
+
+
+      W←⍎54 ⎕CR 1
+
+
+      W.executable.function
+.kind:         ┌→──────┐
+               │defined│
+               └───────┘
+
+.name:         ┌→─────┐
+               │CR54_L│
+               └──────┘
+
+.symbol_level: 0
+
+
+
+      )SIC
+
+
+      ⍝ macro (here: F¨)
+∇Z←CR54_E B
+ Z←CR54_F¨B
+∇
+
+
+      CR54_E 1 2
+DOMAIN ERROR
+CR54_F[3]  Z←K÷0
+             ^^
+
+
+      M←⍎54 ⎕CR 2
+
+
+      M.executable.function
+.kind:      ┌→────┐
+            │macro│
+            └─────┘
+
+.macro_num: 5
+
+
+
+      (39 ⎕CR M.locals)[;⎕IO]
+ L6 L1 L3 L2 L5 L4 L7 
+
+
+      M.locals.L1.name M.locals.L2.name
+ μ1 μ3 
+
+
+      ⍝ derived functions (here: CR54_F¨ in CR54_E) are in the fun_oper_cache
+      ⍝ (F1, F2, ...) of the )SI entry that has made them. Other entries refer
+      ⍝ to them by owner_level and index (see CR54_OP below)
+      D←⍎54 ⎕CR 1
+
+
+      D.fun_oper_cache.F1.kind
+derived
+
+
+      D.fun_oper_cache.F1.owner_level D.fun_oper_cache.F1.index
+1 1
+
+
+      D.fun_oper_cache.F1.OPER.name
+¨
+
+
+      D.fun_oper_cache.F1.LO.name
+CR54_F
+
+
+      )SIC
+
+
+      ⍝ a derived function as operand of a defined operator: the local LO
+      ⍝ of the operator refers to F1 of the entry at level 1 (CR54_E2)
+∇Z←(LO CR54_OP) B
+ Z←LO B
+∇
+
+
+∇Z←CR54_E2 B
+ Z←(CR54_F¨) CR54_OP B
+∇
+
+
+      CR54_E2 1 2
+DOMAIN ERROR
+CR54_F[3]  Z←K÷0
+             ^^
+
+
+      )SIS
+CR54_F[3]  Z←K÷0
+             ^^
+CR54_OP[1]  Z←LO B
+            ^
+CR54_E2[1]  Z←(CR54_F¨) CR54_OP B
+            ^
+*  CR54_E2 1 2
+   ^
+
+
+      O←⍎54 ⎕CR 2
+
+
+      O.locals.L2.name
+LO
+
+
+      O.locals.L2.value.kind
+derived
+
+
+      O.locals.L2.value.owner_level O.locals.L2.value.index
+1 1
+
+
+      E←⍎54 ⎕CR 1
+
+
+      E.fun_oper_cache.F1.LO.name
+CR54_F
+
+
+      ⍝ the variables made by 54 ⎕CR are temporary
+      ⎕EX ((⎕NL 2)[;⍳5]∧.='∆TMP_')⌿⎕NL 2
+1 1 1 1 1 1 1 1 1
+
+
+      )SIC
+
+
+      )CHECK
+OK      - no stale functions
+OK      - no stale values
+OK      - no stale indices
+OK      - no duplicate parents
+

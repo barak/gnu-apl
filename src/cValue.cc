@@ -194,6 +194,34 @@ const ShapeItem rows = get_rows();
 }
 //────────────────────────────────────────────────────────────────────────────
 bool
+cValue::equal_members(const cValue & other, double qct) const
+{
+   // the same members can be in different rows of the member tables (e.g.
+   // if they were inserted in a different order, or if one table has grown
+   // and some members were erased since). Therefore compare the members
+   // by name and not by position.
+   //
+   if (get_member_count() != other.get_member_count())   return false;
+
+std::vector<ShapeItem> rows;
+   used_members(rows, false);
+   loop(r, rows.size())
+       {
+         Cell cache_name;
+         const Cell & name_cell = get_cravel(2*rows[r], cache_name);
+         const UCS_string name(*name_cell.get_pointer_value());
+         const Cell * other_data = other.get_member_data(name);
+         if (other_data == 0)   return false;   // no such member in other
+
+         Cell cache_data;
+         const Cell & data = get_cravel(2*rows[r] + 1, cache_data);
+         if (!data.equal(*other_data, qct))   return false;
+       }
+
+   return true;
+}
+//────────────────────────────────────────────────────────────────────────────
+bool
 cValue::can_be_compared() const
 {
 const ShapeItem count = nz_element_count();
@@ -583,10 +611,39 @@ ShapeItem valid_rows = 0;
 }
 //────────────────────────────────────────────────────────────────────────────
 ShapeItem
+cValue::fill_enlist_count() const
+{
+   // a fill position that knows the structure of its fill item, i.e. the
+   // prototype of the over-taken value (Bugs43 #26)
+   //
+   loop(c, element_count())
+       {
+         Cell cache;
+         const Value * proto = LvalCell::get_fill_proto(get_cravel(c, cache));
+         if (proto == LvalCell::simple_fill())   return 1;
+         if (proto)   return proto->get_enlist_count();
+       }
+
+   loop(c, element_count())
+       {
+         Cell cache;
+         const Cell & cell = get_cravel(c, cache);
+         if (!cell.is_lval_cell())   continue;
+         const Cell * target = cell.get_lval_value();
+         if (target == 0)   continue;   // another fill position
+         if (target->is_pointer_cell())
+            return target->get_pointer_value()->get_enlist_count();
+         return 1;
+       }
+   return 1;   // no selected item (all fill)
+}
+//────────────────────────────────────────────────────────────────────────────
+ShapeItem
 cValue::get_enlist_count() const
 {
 const ShapeItem ec = element_count();
 ShapeItem count = ec;
+ShapeItem fill_count = -1;   // not yet known
 
    // take care of non-simple cells...
    //
@@ -614,7 +671,14 @@ ShapeItem count = ec;
                  }
               // otherwise a placeholder without a target (a fill position
               // of an over-take or expand), which is a (non-storing)
-              // position like for , (LRM p. 119, Bugs41 #60)
+              // position like for , (LRM p. 119, Bugs41 #60), or several
+              // for a nested fill item (Bugs42 #25)
+              //
+              else
+                 {
+                   if (fill_count < 0)   fill_count = fill_enlist_count();
+                   count += fill_count - 1;
+                 }
             }
        }
 
@@ -716,7 +780,9 @@ cValue::enlist_left(Value & Z) const
               Cell * target = cell.get_lval_value();
               if (target == 0)   // a fill position, see get_enlist_count()
                  {
-                   Z.next_ravel_Lval(0, 0);   // Bugs41 #60
+                   // Bugs41 #60, several for a nested fill item (Bugs42 #25)
+                   const ShapeItem fill_count = fill_enlist_count();
+                   loop(f, fill_count)   Z.next_ravel_Lval(0, 0);
                  }
               else if (target->is_pointer_cell())
                  {
@@ -795,9 +861,10 @@ cValue::enlist_right(Value & Z) const
          else if (cell.is_lval_cell() && cell.get_lval_value() == 0)
             {
               // a placeholder LvalCell (fill position), counted by
-              // get_enlist_count() (Bugs41 #60)
+              // get_enlist_count() (Bugs41 #60, Bugs42 #25)
               //
-              Z.next_ravel_Lval(0, 0);
+              const ShapeItem fill_count = fill_enlist_count();
+              loop(f, fill_count)   Z.next_ravel_Lval(0, 0);
             }
          else if (cell.is_lval_cell() &&
                   cell.get_lval_value()->is_pointer_cell())
@@ -1762,6 +1829,10 @@ Value * owner = 0;
 
         if (cell.is_lval_cell())      // case 2a. or 2b.
            {
+             // the owner of a fill position (2b.) is the structure of its
+             // fill item, not the owner of a target (Bugs43 #26)
+             //
+             if (cell.get_lval_value() == 0)   continue;
              if (Value * cell_owner = cell.get_cell_owner())
                 {
                   if (owner && owner != cell_owner)   return 0;

@@ -913,20 +913,22 @@ const APL_Float quotient = P / Q;
 
    {
      const double qct = Workspace::get_CT();
-     // (Blake McBride, Bugs22 #1 -- see Cell::integral_within()'s own
-     // fix for the actual near-zero-quotient bug this guards against.)
-     if ((qct != 0) && Cell::integral_within(quotient, qct))   return 0.0;
+     // the residue is 0 if B÷A is integral within ⎕CT (see
+     // Cell::tolerantly_integral()).
+     //
+     if ((qct != 0) && Cell::tolerantly_integral(quotient, qct))   return 0.0;
 
-     // integral_within() uses an absolute window, which is too narrow for
-     // a large quotient (1E¯5|3.0 and 1E¯5|¯1.0 were not 0 while 1E¯5|3
-     // and 1E¯5|¯1 were, Bugs38 #47). See Cell::rounded_integral().
+     // for a ⎕CT below the rounding errors of A, B, and B÷A (Bugs38 #47:
+     // 1E¯5|3.0 and 1E¯5|¯1.0 must be 0 like 1E¯5|3 and 1E¯5|¯1).
+     // See Cell::rounded_integral().
      //
      if ((qct != 0) && Cell::rounded_integral(quotient))   return 0.0;
    }
 
 const APL_Float null(0.0);
 const APL_Float abs_quotient = quotient < null ? -quotient : quotient;
-   if (abs_quotient > 4.5E15)   return 0.0;
+   // every double ≥ 2⋆52 is an integer, so B÷A has no fractional part
+   if (abs_quotient >= FIRST_INTEGRAL_DOUBLE)   return 0.0;
 
    if (abs_quotient < 1.0)
       return (P < null) == (Q < null) ? P : Q + P;
@@ -949,7 +951,7 @@ FloatCell::bif_residue_ff(Cell * Z, APL_Float a, APL_Float b)
    // representable and exactly equal to the integer
    // 100000000000000000 -- 7|1E17 and 7|100000000000000000 must agree)
    // -- nc_p_modulo_q() below intentionally gives up (returns 0)
-   // whenever |b÷a| exceeds 4.5E15, since its own floor()/multiply
+   // whenever |b÷a| reaches 2⋆52, since its own floor()/multiply
    // steps lose precision beyond that magnitude for a genuinely
    // fractional quotient. That guard has no bearing when both operands
    // are exact integers: the residue is then exact integer arithmetic
@@ -1026,8 +1028,8 @@ APL_Integer bi = b;
    //
    // Exception: when bi-1 is 0, a relative tolerance can never match
    // (dist(b,0) == mag(b), so mag(b) < ⎕CT×mag(b) only for ⎕CT>1) --
-   // same "comparison against zero is exact" rule as tolerantly_equal()
-   // and integral_within(), but ⌊/⌈ still need to snap a value whose
+   // same "comparison against zero is exact" rule as tolerantly_equal(),
+   // but ⌊/⌈ still need to snap a value whose
    // FRACTIONAL part is within ⎕CT of a whole unit even when that
    // neighbouring integer is 0 (testcases/ZZZ0_Standard_08x.tc, LRM
    // p.82: ⌊¯0.5E¯10 is 0, not ¯1, at ⎕CT←1E¯10) -- so this one case

@@ -2115,7 +2115,7 @@ F[1]  Q+1
 
       )MORE
 workspace file ³
-corrupt workspace: Variable vid=99 for ZV out of range (0..24)
+corrupt workspace: Variable vid=99 for ZV out of range (0..26)
 
 
       ⎕ET

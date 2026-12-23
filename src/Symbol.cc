@@ -215,6 +215,27 @@ const ValueStackItem & vs = value_stack[0];
              return;
            }
 
+        // a native function: ⎕FX it again from its library (0 0⍴ so that
+        // )LOAD does not display the result of ⎕FX)
+        //
+        if (fun->is_native())
+           {
+             // the library as given to ⎕FX (which ⎕FX then searches again)
+             const UCS_string lib = fun->canonical(false);
+             UCS_string so_path;
+             so_path << UNI_SINGLE_QUOTE;
+             loop(p, lib.size())
+                {
+                  const Unicode uni = lib[p];
+                  so_path << uni;
+                  if (uni == UNI_SINGLE_QUOTE)   so_path << uni;   // ''
+                }
+             so_path << UNI_SINGLE_QUOTE;
+             out << "0 0⍴" << so_path << " ⎕FX '" << get_name() << "'"
+                 << endl << endl;
+             return;
+           }
+
         const UserFunction * ufun = fun->get_func_ufun();
         if (ufun == 0)
            {
@@ -308,9 +329,18 @@ const ValueStackItem & vs = value_stack[0];
              out << "∇";
              loop(l, lines.size())
                 {
+                  // keep the indentation of the lines, like )SAVE does
+                  // (so that ⎕CR and 54 ⎕CR show the same text after
+                  // )LOAD). Lines at column 0 (e.g. labels) stay there,
+                  // except an empty line and a line starting with ∇ or ⍫,
+                  // which would end the definition when it is )LOADed
+                  //
                   UCS_string & line = lines[l];
-                  line.remove_leading_and_trailing_whitespaces();
-                  if (l)   out << " ";
+                  line.remove_trailing_whitespaces();
+                  if (l == 0)   line.remove_leading_whitespaces();
+                  else if (line.size() == 0 || line[0] == UNI_NABLA ||
+                           line[0] == UNI_DEL_TILDE)
+                     out << " ";
                   out << line << endl;
                 }
 

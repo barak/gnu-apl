@@ -181,6 +181,7 @@ public:
         ref_B.expand_rank(sh_A.get_rank());
 
         ShapeItem _weight = 1;
+        const bool B_empty = sh_B.get_volume() == 0;
         loop(r, sh_A.get_rank())
             {
               const ShapeItem sA = sh_A.get_rank() == 0
@@ -237,7 +238,11 @@ public:
 
               if (_from == _to)   done = true;   // empty array
 
-              _weight *= sB;
+              // the weights of an empty B are never used (every position
+              // is outside B), and their product may overflow, e.g. for
+              // 2 2 2↑0 4E9 4E9⍴0 (Bugs43 #41)
+              //
+              if (!B_empty)   _weight *= sB;
             }
       }
 

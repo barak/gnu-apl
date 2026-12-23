@@ -587,7 +587,7 @@ const APL_Float a = A->get_real_value();
    // as a genuine IntCell A: without this, e.g. 10.0|123456789012345678
    // fell through to the float-quotient path below, where converting
    // the int64 B to double first (quot = value.ival / a) already loses
-   // precision, and then the |quot| > 4.5E15 "tiny A" overflow guard
+   // precision, and then the |quot| ≥ 2⋆52 "tiny A" overflow guard
    // (Bugs23 #4, meant for a genuinely near-zero A) fires on this
    // unrelated large-but-finite quotient too, silently returning 0. See
    // Bugs27 #25.

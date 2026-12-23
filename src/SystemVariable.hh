@@ -382,6 +382,53 @@ protected:
 };
 //════════════════════════════════════════════════════════════════════════════
 /**
+   The common part of ⎕LO and ⎕RO (the left and right operand of the
+   operator of the failed phrase). A value operand reads and assigns like ⎕L
+   resp. ⎕R, a function operand reads as its name and is assigned the
+   function named by a string.
+ */
+class Quad_Operand : public NL_SystemVariable
+{
+public:
+   /// Constructor.
+   Quad_Operand(Id id, bool _right);
+
+   /// overloaded SystemVariable::assign_ignored()
+   virtual bool assign_ignored() const
+      { return lrx_assign_ignored(right ? 'r' : 'l'); }
+
+   /// overloaded Symbol::save()
+   /// @param out output stream to save to
+   virtual void save(ostream & out) const {}
+
+protected:
+   /// overloaded Symbol::assign()
+   virtual void assign(Value_P B, bool clone, const char * loc);
+
+   /// overloaded Symbol::get_apl_value().
+   virtual Value_P get_apl_value() const;
+
+   /// true for ⎕RO, false for ⎕LO
+   const bool right;
+};
+//════════════════════════════════════════════════════════════════════════════
+/// The class implementing ⎕LO (Left Operand)
+class Quad_LO : public Quad_Operand
+{
+public:
+   /// Constructor.
+   Quad_LO() : Quad_Operand(ID_Quad_LO, false) {}
+};
+//════════════════════════════════════════════════════════════════════════════
+/// The class implementing ⎕RO (Right Operand)
+class Quad_RO : public Quad_Operand
+{
+public:
+   /// Constructor.
+   Quad_RO() : Quad_Operand(ID_Quad_RO, true) {}
+};
+//════════════════════════════════════════════════════════════════════════════
+/**
    System variable Quad-LC (Line Counter).
  */
 /// The class implementing ⎕LC

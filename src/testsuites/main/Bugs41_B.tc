@@ -146,44 +146,45 @@ ZZ19F
 
 
 
-      ⍝ Bugs41 #21: complex A|B is B when |B÷A| is tiny (a Gaussian integer 0 is
-      ⍝ never a tolerant match, like on the real path)
+      ⍝ Bugs41 #21: complex A|B when |B÷A| is tiny. Formerly B (a Gaussian
+      ⍝ integer 0 was never a tolerant match). Now 0 if B÷A is within ⎕CT of
+      ⍝ 0, like on the real path, like ⌊B÷A, and as in ISO 13751 (1|1E¯30 is 0)
 
 
 
 
       1E14|1J1
-1J1
+0
 
 
 
       10|1E¯14J1E¯14
-1E¯14J1E¯14
+0
 
 
 
       10|0J1E¯14
-0J1E¯14
+0
 
 
 
       0J10|1E¯14
-1E¯14
+0
 
 
 
       1E15J1E15|3J4
-3J4
+0
 
 
 
       100|0.5E¯11J1E¯20
-5E¯12J1E¯20
+0
 
 
 
       10|5E¯14J5E¯14 1J1 50.0000000000001J1E¯14
-5E¯14J5E¯14 1J1 0
+0 1J1 0
 
 
 

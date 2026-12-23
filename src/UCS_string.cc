@@ -121,15 +121,14 @@ UCS_string::UCS_string(const PrintBuffer & pb, sRank rank, int quad_PW)
 
 const int total_width = pb.get_column_count();
 
-   // initialize chunk_lengths, based on the first row of the PrintBuffer.
-   // All subsequent rows are aligned to the first row, therefore the first
-   // row can be taken as a prototype for all rows.
+   // initialize chunk_lengths. The rows are broken at columns that are
+   // blank in all rows (see PrintBuffer::compute_chunk_length()).
 size_t chunk_len = 0;
 vector<int> chunk_lengths;
    chunk_lengths.reserve(2*total_width/quad_PW);
    for (int col = 0; col < total_width; col += chunk_len)
        {
-         chunk_len = pb.get_line(0).compute_chunk_length(quad_PW,col);
+         chunk_len = pb.compute_chunk_length(quad_PW, col);
          chunk_lengths.push_back(chunk_len);
        }
 
@@ -514,43 +513,17 @@ bool seen_digit = false;   // once true, whitespace/sign are no longer
         if (uni > UNI_9)                break;      // non-digit
 
         seen_digit = true;
-        ret *= 10;
-        ret += uni - UNI_0;
+
+        // saturate at INT_MAX rather than overflow (undefined behaviour),
+        // so that the callers' range checks see a too-large value as such,
+        // e.g. ]USERCMD ]QR {⍵} 4294967297 was mode 1 (Bugs43 #49)
+        //
+        const int digit = uni - UNI_0;
+        if (ret > (INT_MAX - digit) / 10)   ret = INT_MAX;
+        else                                ret = 10*ret + digit;
       }
 
    return negative ? -ret : ret;
-}
-//────────────────────────────────────────────────────────────────────────────
-int
-UCS_string::compute_chunk_length(int quad_PW, int col) const
-{
-   // the space available is ⎕PW for the first line or ⎕PW less the usual
-   // 6 space indentation for subsequent lines.
-   //
-const int chunk_len = col ? quad_PW - 6 : quad_PW;
-
-   // if the rest of the line (from col to the end of the line) is small,
-   //  then return the length of the rest.
-   //
-int pos = col + chunk_len;
-   if (pos >= ssize())   return ssize() - col;
-
-   // otherwise the rest does not fit into ⎕PW. Find a whitespace
-   // at which the line should be broken.
-   //
-   while (--pos > col)
-      {
-         const Unicode uni = at(pos);
-         if (uni == UNI_SPACE || is_iPAD_char(uni))
-            {
-               return pos - col + 1;
-            }
-      }
-
-   // no whitespace found (the entire string may not have any).
-   // Break at chunk_len.
-   //
-   return chunk_len;
 }
 //────────────────────────────────────────────────────────────────────────────
 bool

@@ -140,7 +140,8 @@ struct InputFile
              WH_outside     = 0,   ///< lines are outside any functions or var
              WH_in_function = 1,   ///< lines belong to a function
              WH_in_variable = 2,   ///< lines belong to a variable
-             WH_in_struct   = 3    ///< lines belong to a structured variable
+             WH_in_struct   = 3,   ///< lines belong to a structured variable
+             WH_in_SI       = 4    ///< lines restore the )SI (see )DUMP)
            } where;
 
         /// true if the current function or variable was mentioned in

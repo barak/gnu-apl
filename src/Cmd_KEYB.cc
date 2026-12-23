@@ -178,9 +178,11 @@ const bool no_mode = mode == MO_NONE;
         mode = MO_XMODMAP | MO_USERFILE | MO_BUILTIN;
       }
 
-   // if neither xmodmap nor xkdb is specified then check user preferences
+   // if no layout source (XMOD, XKBD, USER, or GUESS) is specified (e.g.
+   // ]KEYB KEYS) then use xmodmap or xkbd, depending on the user preferences.
+   // An explicit USER or GUESS must not be overridden by xmodmap or xkbd.
    //
-   if (!(mode & (MO_XMODMAP | MO_XKBD)))
+   if (!(mode & (MO_XMODMAP | MO_XKBD | MO_USERFILE | MO_BUILTIN)))
       {
         if (UserPreferences::uprefs.no_xmodmap)   mode |= MO_XKBD;
         else                                      mode |= MO_XMODMAP;
@@ -269,7 +271,7 @@ const bool do_xmodmap = (mode & MO_XMODMAP) &&
              out << "]KEYB USER: no file name of a user-defined layoutfile "
                              "specified in preferences." << endl;
            }
-        if (mode != MO_ALL)   return;
+        if (!(mode & MO_BUILTIN))   return;   // no fallback to GUESS
       }
    Workspace::more_error().clear();
 

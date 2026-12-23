@@ -1,0 +1,248 @@
+⍝ DumpLoad_1.tc
+⍝ ----------------------------------
+⍝ )DUMP / )LOAD round trips of the )SI: the )SI entries (as 54 ⎕CR shows
+⍝ them) are saved in a file (which survives )CLEAR and )LOAD) and compared
+⍝ with the )SI entries that )LOAD has restored. 1. the faulty function is
+⍝ called by another function, 2. it is called from immediate execution.
+⍝
+⍝ a faulty function (with lines indented by more than one blank), called
+⍝ by another function
+⍝
+∇Z←FAULTY B
+ 'Hello FAULTY'
+  Z←B÷0 ◊ 'Next'   ⍝ the fault, followed by a statement
+  'World FAULTY' Z
+∇
+
+
+∇Z←FOO B
+ 'Hello FOO'
+ Z←FAULTY B
+ 'World FOO' Z
+∇
+
+
+      ⍝ call the faulty function (via FOO) to trigger an error
+      FOO 10
+Hello FOO
+Hello FAULTY
+DOMAIN ERROR
+FAULTY[2]  Z←B÷0
+             ^^
+
+
+      )SIS
+FAULTY[2]  Z←B÷0
+             ^^
+FOO[2]  Z←FAULTY B
+        ^
+*  FOO 10
+   ^
+
+
+      ⍝ save the )SI entries of FOO (level 1) and FAULTY (level 2) in a file
+      DL_SI_OLD1←⍎DL_T1←54 ⎕CR 1
+
+
+      DL_SI_OLD2←⍎DL_T2←54 ⎕CR 2
+
+
+      ⎕EX DL_T1 DL_T2
+1 1
+
+
+      DL_Z←(10 ⎕CR 'DL_SI_OLD1'),(10 ⎕CR 'DL_SI_OLD2')
+
+
+      DL_Z←DL_Z ⎕FIO[56] 'testcases/DumpLoad_1_SI.txt'
+
+
+      )ERASE DL_SI_OLD1 DL_SI_OLD2 DL_T1 DL_T2 DL_Z
+
+
+      ⍝ )DUMP and )LOAD the workspace with the suspended functions
+      )DROP DUMPLOAD_1
+³
+
+
+      )DUMP DUMPLOAD_1
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DUMPLOAD_1
+DUMPED ³
+
+
+      )SIS
+FAULTY[2]  Z←B÷0
+             ^^
+FOO[2]  Z←FAULTY B
+        ^
+*  FOO 10
+   ^
+
+
+      ⍝ the saved )SI entries are the same as the restored ones
+      DL_Z←⍎¨⎕FIO[49] 'testcases/DumpLoad_1_SI.txt'   ⍝ one line per member
+
+
+      DL_SI_NEW1←⍎DL_T1←54 ⎕CR 1
+
+
+      DL_SI_NEW2←⍎DL_T2←54 ⎕CR 2
+
+
+      ⎕EX DL_T1 DL_T2
+1 1
+
+
+      DL_SI_OLD1≡DL_SI_NEW1
+1
+
+
+      DL_SI_OLD2≡DL_SI_NEW2
+1
+
+
+      ⎕FIO[19] 'testcases/DumpLoad_1_SI.txt'
+0
+
+
+      )ERASE DL_SI_OLD1 DL_SI_OLD2 DL_SI_NEW1 DL_SI_NEW2 DL_T1 DL_T2 DL_Z
+
+
+      ⍝ fix the fault and continue the restored statement with →''. The
+      ⍝ arguments B and 0 of the failed ÷ were fetched before the error: they
+      ⍝ are ⎕L and ⎕R (restored by )LOAD), and ⎕R←1 fixes the fault
+      ⎕L ⎕R
+10 0
+
+      ⎕R←1 ◊ ⎕L ⎕R
+10 1
+
+      →''
+Next
+ World FAULTY 10 
+ World FOO 10 
+10
+
+
+      )SIS
+
+
+      ⍝ 2. call the faulty function directly (from immediate execution)
+      FAULTY 7
+Hello FAULTY
+DOMAIN ERROR
+FAULTY[2]  Z←B÷0
+             ^^
+
+
+      )SIS
+FAULTY[2]  Z←B÷0
+             ^^
+*  FAULTY 7
+   ^
+
+
+      ⍝ save the )SI entries of the line (level 0) and FAULTY (level 1)
+      DL_SI_OLD0←⍎DL_T0←54 ⎕CR 0
+
+
+      DL_SI_OLD1←⍎DL_T1←54 ⎕CR 1
+
+
+      ⎕EX DL_T0 DL_T1
+1 1
+
+
+      DL_Z←(10 ⎕CR 'DL_SI_OLD0'),(10 ⎕CR 'DL_SI_OLD1')
+
+
+      DL_Z←DL_Z ⎕FIO[56] 'testcases/DumpLoad_1_SI.txt'
+
+
+      )ERASE DL_SI_OLD0 DL_SI_OLD1 DL_T0 DL_T1 DL_Z
+
+
+      )DROP DUMPLOAD_1
+³
+
+
+      )DUMP DUMPLOAD_1
+³
+
+
+      )CLEAR
+CLEAR WS
+
+
+      )LOAD DUMPLOAD_1
+DUMPED ³
+
+
+      )SIS
+FAULTY[2]  Z←B÷0
+             ^^
+*  FAULTY 7
+   ^
+
+
+      DL_Z←⍎¨⎕FIO[49] 'testcases/DumpLoad_1_SI.txt'
+
+
+      DL_SI_NEW0←⍎DL_T0←54 ⎕CR 0
+
+
+      DL_SI_NEW1←⍎DL_T1←54 ⎕CR 1
+
+
+      ⎕EX DL_T0 DL_T1
+1 1
+
+
+      ⍝ the restored line (level 0) is the original one, not the 55 ⎕CR line
+      DL_SI_OLD0.executable.text
+FAULTY 7
+
+
+      DL_SI_NEW0.executable.text
+FAULTY 7
+
+
+      DL_SI_OLD0≡DL_SI_NEW0
+1
+
+
+      DL_SI_OLD1≡DL_SI_NEW1
+1
+
+
+      ⎕FIO[19] 'testcases/DumpLoad_1_SI.txt'
+0
+
+
+      )ERASE DL_SI_OLD0 DL_SI_OLD1 DL_SI_NEW0 DL_SI_NEW1 DL_T0 DL_T1 DL_Z
+
+
+      ⍝ fix the fault as above. The result of FAULTY goes to the restored
+      ⍝ line FAULTY 7, which displays it
+      ⎕R←1
+
+
+      →''
+Next
+ World FAULTY 7 
+7
+
+
+      )SIS
+
+
+⍝      )DROP DUMPLOAD_1
+⍝³
+

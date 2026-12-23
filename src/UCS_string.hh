@@ -368,9 +368,6 @@ public:
    /// followed by digits.
    int atoi() const;
 
-   /// compute the length of an output row
-   int compute_chunk_length(int quad_PW, int col) const;
-
    /// return true if \b this string contains \b uni
    bool contains(Unicode uni) const;
 

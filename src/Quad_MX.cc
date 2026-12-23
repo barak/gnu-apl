@@ -419,61 +419,127 @@ bool negate = false;
 
    // Gaussian elimination: det = ± (mant × 2⋆expo)
    //
+const std::vector<Dcomplex> a1 = a;   // for the conservative 2nd pass
+const bool negate1 = negate;
 Dcomplex mant(1.0, 0.0);
 long expo = 0;
 
-   // scale every row by a power of 2 so that its largest entry is near 1
-   // (exactly, adding the exponent to expo): an elimination update of
-   // unscaled rows could overflow although the determinant does not, e.g.
-   // ⎕MX[1] 3 3⍴1 0 1E308 ¯1 1 1E308 0 1E¯300 0 (Bugs41 #83)
+   // scale every row by a power of 2 (exactly, adding the exponent to
+   // expo). The 1st pass scales a row to a maximum near 1 (up or down),
+   // but not so far down that its smallest non-zero entries leave the range
+   // of normal doubles: scaling further down (e.g. to 1) flushed the small
+   // entries of a row to 0, e.g. ⎕MX[1] 2 2⍴1E308 1E¯300 1E308 2E¯300 was 0
+   // (Bugs42 #13). Not scaling a small row up made the elimination factor
+   // 1E¯170÷3E170 underflow (Bugs43 #8).
    //
-   loop(r, n)
-      {
-        double row_max = 0.0;
-        loop(c, n)
-           {
-             const Dcomplex & x = a[r*n + c];
-             row_max = max(row_max, max(fabs(x.real()), fabs(x.imag())));
-           }
-        if (row_max == 0.0 || !isfinite(row_max))   continue;
-        int e;
-        frexp(row_max, &e);
-        loop(c, n)
-           {
-             Dcomplex & x = a[r*n + c];
-             x = Dcomplex(ldexp(x.real(), -e), ldexp(x.imag(), -e));
-           }
-        expo += e;
-      }
-
-   for (int k = 0; k < n; ++k)
+   // An elimination update of unscaled rows could overflow although the
+   // determinant does not, e.g. ⎕MX[1] 3 3⍴1 0 1E308 ¯1 1 1E308 0 1E¯300 0
+   // (Bugs41 #83). With pivoting, an update at most doubles the largest
+   // entry (per step), so a row maximum of 2⋆(1021-n) is always safe. If an
+   // update of the 1st pass overflows, then the 2nd pass scales every huge
+   // row down to that bound.
+   //
+   for (int pass = 1; pass <= 2; ++pass)
        {
-         // pivot: the largest |a[r;k]| in column k, rows k...
-         int piv = k;
-         for (int r = k + 1; r < n; ++r)
-             if (abs(a[r*n + k]) > abs(a[piv*n + k]))   piv = r;
-         if (a[piv*n + k] == Dcomplex(0.0, 0.0))   return Dcomplex(0.0, 0.0);
-         if (piv != k)
+         if (pass == 2)
             {
-              loop(c, n)   std::swap(a[k*n + c], a[piv*n + c]);
-              negate = !negate;
+              a = a1;
+              negate = negate1;
+              mant = Dcomplex(1.0, 0.0);
+              expo = 0;
             }
 
-         const Dcomplex akk = a[k*n + k];
-         for (int r = k + 1; r < n; ++r)
+         const int max_e = std::max(1021 - n, 0);
+         loop(r, n)
+            {
+              double row_max = 0.0;
+              double row_min = 0.0;   // the smallest non-zero |component|
+              loop(c, n)
+                 {
+                   const Dcomplex & x = a[r*n + c];
+                   const double re = fabs(x.real());
+                   const double im = fabs(x.imag());
+                   row_max = max(row_max, max(re, im));
+                   if (re != 0.0 && (row_min == 0.0 || re < row_min))
+                      row_min = re;
+                   if (im != 0.0 && (row_min == 0.0 || im < row_min))
+                      row_min = im;
+                 }
+              if (row_max == 0.0 || !isfinite(row_max))   continue;
+              int e_max, e_min;
+              frexp(row_max, &e_max);
+              frexp(row_min, &e_min);
+
+              int e;   // scale the row by 2⋆-e
+              if (pass == 1)
+                 {
+                   // the maximum near 1, or, if the row spans too many
+                   // binades for that, the middle of the row near 1 (so
+                   // that also the elimination results below the smallest
+                   // entry stay normal)
+                   //
+                   e = e_max;
+                   if (e_min - e_max < -900)   e = (e_max + e_min) / 2;
+                   if (e < e_max - 1024)   e = e_max - 1024;   // no ∞
+                 }
+              else
+                 {
+                   if (e_max <= max_e)   continue;   // no overflow possible
+                   e = e_max - max_e;
+                 }
+              if (e == 0)   continue;
+
+              loop(c, n)
+                 {
+                   Dcomplex & x = a[r*n + c];
+                   x = Dcomplex(ldexp(x.real(), -e), ldexp(x.imag(), -e));
+                 }
+              expo += e;
+            }
+
+         bool overflow = false;
+         bool zero = false;
+         for (int k = 0; k < n; ++k)
              {
-               const Dcomplex f = a[r*n + k] / akk;
-               if (f == Dcomplex(0.0, 0.0))   continue;
-               for (int c = k + 1; c < n; ++c)   a[r*n + c] -= f * a[k*n + c];
+               // pivot: the largest |a[r;k]| in column k, rows k...
+               int piv = k;
+               for (int r = k + 1; r < n; ++r)
+                   if (abs(a[r*n + k]) > abs(a[piv*n + k]))   piv = r;
+               if (a[piv*n + k] == Dcomplex(0.0, 0.0))   { zero = true;   break; }
+               if (piv != k)
+                  {
+                    loop(c, n)   std::swap(a[k*n + c], a[piv*n + c]);
+                    negate = !negate;
+                  }
+
+               const Dcomplex akk = a[k*n + k];
+               for (int r = k + 1; r < n; ++r)
+                   {
+                     const Dcomplex f = a[r*n + k] / akk;
+                     if (f == Dcomplex(0.0, 0.0))   continue;
+                     for (int c = k + 1; c < n; ++c)
+                         {
+                           Dcomplex & x = a[r*n + c];
+                           x -= f * a[k*n + c];
+                           if (!(isfinite(x.real()) && isfinite(x.imag())))
+                              overflow = true;
+                         }
+                   }
+               if (overflow)   break;
+
+               // mant ← mant × akk, keeping |mant| near 1. The exponent is
+               // taken from the larger component (|akk| itself can
+               // overflow), and the components are scaled with ldexp():
+               // for |akk| ≥ 2⋆1023, ldexp(1.0, 1024) is ∞, so
+               // akk ÷ ldexp(1.0, e) was 0 (Bugs40 #18)
+               //
+               mant *= scale_down(akk, expo);
+               mant  = scale_down(mant, expo);
              }
 
-         // mant ← mant × akk, keeping |mant| near 1. The exponent is taken
-         // from the larger component (|akk| itself can overflow), and the
-         // components are scaled with ldexp(): for |akk| ≥ 2⋆1023,
-         // ldexp(1.0, 1024) is ∞, so akk ÷ ldexp(1.0, e) was 0 (Bugs40 #18)
-         //
-         mant *= scale_down(akk, expo);
-         mant  = scale_down(mant, expo);
+         if (overflow && pass == 1)   continue;   // try the 2nd pass
+         if (zero && !overflow)       return Dcomplex(0.0, 0.0);
+         break;
        }
 
    if (expo >  2000)   expo =  2000;   // ∞ (ldexp() would overflow anyway)

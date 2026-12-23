@@ -21,6 +21,8 @@
 /** @file
 */
 
+#include <limits>
+
 #include "Quad_PLOT.hh"
 #include "Plot_data.hh"
 #include "Plot_line_properties.hh"
@@ -50,6 +52,8 @@ Plot_window_properties::Plot_window_properties(const Plot_data * data,
      scale_X(0),
      scale_Y(0),
      scale_Z(0),
+     range_X(1),
+     range_Y(1),
      tile_X(0),
      tile_Y(0),
      tile_Z(0),
@@ -113,6 +117,21 @@ Plot_window_properties::~Plot_window_properties()
    // on every ⎕PLOT. The 0-terminated iteration mirrors print() above.
    for (Plot_line_properties ** lp = line_properties; *lp; ++lp)   delete *lp;
    delete[] line_properties;
+}
+//────────────────────────────────────────────────────────────────────────────
+/// the value range between two grid lines that are \b grid pixels apart
+/// for a \b delta value range drawn on \b pixels pixels (Bugs43 #45)
+static double
+tile_raw(double grid, double pixels, double delta)
+{
+double tile = (grid <= pixels) ? (grid / pixels) * delta
+                                : grid * (delta / pixels);
+
+   // the smallest positive double if delta is only a few of them.
+   // NOTE: not DBL_TRUE_MIN, which requires C++17 (g++ 10 defaults to C++14)
+   if (tile == 0.0 && delta > 0.0)
+      tile = std::numeric_limits<double>::denorm_min();
+   return tile;
 }
 //────────────────────────────────────────────────────────────────────────────
 
@@ -207,9 +226,16 @@ const double orig_len = sqrt(origin_X*origin_X + origin_Y*origin_Y);
            << setw(20) << "scale_Y (1): " << scale_Y << " pixels/Y" << endl
            << setw(20) << "scale_Z (1): " << scale_Z << " pixels/Z" << endl;
 
-const double tile_X_raw = gridX_pixels / scale_X;
-const double tile_Y_raw = gridY_pixels / scale_Y;
-const double tile_Z_raw = gridZ_pixels / scale_Z;
+   // not gridX_pixels / scale_X: scale_X overflows to ∞ for a tiny range,
+   // e.g. 1E¯307 2E¯307 (Bugs42 #37). Neither delta ÷ pixels, which
+   // underflows to 0 for a subnormal delta, e.g. 1E¯322 2E¯322 (Bugs43
+   // #45): (grid ÷ pixels) × delta can neither underflow nor overflow
+   // (unless delta itself does) if grid ≤ pixels.
+   //
+const double tile_X_raw = tile_raw(gridX_pixels, pa_width,  delta_X);
+const double tile_Y_raw = tile_raw(gridY_pixels, pa_height, delta_Y);
+const double tile_Z_raw = orig_len ? tile_raw(gridZ_pixels, orig_len, delta_Z)
+                                   : gridZ_pixels;
 
   if (verbosity & SHOW_DRAW)
       CERR << setw(20) << "tile_X_raw: " << tile_X_raw
@@ -265,6 +291,8 @@ const int max_Zi = ceil(max_Z / tile_Z);
    scale_X = pa_width  / delta_X;
    scale_Y = pa_height / delta_Y;
    scale_Z = orig_len ? orig_len  / delta_Z : 1.0;
+   range_X = delta_X;
+   range_Y = delta_Y;
 
    if (verbosity & SHOW_DRAW)
       CERR << setw(20) << "min_X (2): " << min_X << endl

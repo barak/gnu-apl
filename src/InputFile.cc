@@ -216,6 +216,22 @@ const bool plain_copy = !has_object_filter() && !protection;
    // The block (as a whole) belongs to S, not to the names of its member
    // lines (Blake McBride, Bugs32 #8).
    //
+   // the )SI, written by Quad_CR::dump_SI() as a block:
+   //
+   // ⍝ )SI with N levels
+   //   ...
+   // ⍝ end of )SI
+   //
+   // The )SI belongs to )LOAD; )COPY and )PCOPY ignore it.
+   //
+static const UCS_string SI_start(UTF8_string("⍝ )SI with "));
+static const UCS_string SI_end(UTF8_string("⍝ end of )SI"));
+   if (where == WH_in_SI)
+      {
+        if (ucs_line.starts_with(SI_end))   where = WH_outside;
+        return false;
+      }
+
    if (where == WH_in_struct)
       {
         if (ucs_line.starts_with(struct_end))   // end of the block
@@ -231,6 +247,12 @@ const bool plain_copy = !has_object_filter() && !protection;
    /* at this point we are outside any function or variable.
       Look for the start of a new function or variable...
     */
+
+   if (ucs_line.starts_with(SI_start))   // the )SI (only for )LOAD)
+      {
+        where = WH_in_SI;
+        return false;
+      }
 
    // the )WSID that )DUMP writes near the end of the file belongs to )LOAD;
    // )COPY does not change the WSID (Bugs41 #38)

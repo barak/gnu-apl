@@ -295,6 +295,19 @@
       5!2
 0
 
+      ⍝ the integer algorithm of A!B is only used for (absolutely) near-integer
+      ⍝ A and B, not with the relative integer tolerance of arguments that must
+      ⍝ be integers: the fraction of 1E10+0.5 is significant
+      2!1E10+0.5
+5E19
+
+
+      1E15!1E15+0.5
+DOMAIN ERROR
+      1E15!1E15+0.5
+      ^   ^
+
+
       ⎕PP←10
 
 

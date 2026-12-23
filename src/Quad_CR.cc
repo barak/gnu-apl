@@ -23,7 +23,14 @@
 
 #include <sys/time.h>
 
+#include "Bif_F12_EQUIV.hh"
 #include "Bif_F12_TAKE_DROP.hh"
+#include "DerivedFunction.hh"
+#include "IndexExpr.hh"
+#include "InputFile.hh"
+#include "Prefix.hh"
+#include "StateIndicator.hh"
+#include "UserFunction.hh"
 #include "CDR.hh"
 #include "CRC32.hh"
 #include "Macro.hh"
@@ -83,6 +90,11 @@ const sAxis subfunction = value_to_subfun(A);
       {
         do_CR45(B);
         return Token(TOK_APL_VALUE1, CLONE(&B, LOC));
+      }
+
+   if (subfunction == 55)   // pushes )SI entries
+      {
+        return do_CR55(B);
       }
 
 PrintContext pctx = Workspace::get_PrintContext(PST_NONE);
@@ -254,6 +266,9 @@ FrameStyle frame_style = FS_APL;
         case 51: return do_CR50_51(a, B);      // int (elementwise) → hex
         case 52: return do_CR52(B);            // byte vector → CRC32
         case 53: return do_CR53(B);            // byte vector → CRC32 hex string
+        case 54: return do_CR54(B);            // )SI entry → ∆TMP_N
+        case 55: MORE_ERROR() << "55 ⎕CR B must be called dyadically";
+                 DOMAIN_ERROR;
 
         default: MORE_ERROR() << "A ⎕CR B with invalid subfunction A (="
                               << a << ")";
@@ -550,7 +565,9 @@ bool
 Quad_CR::members_are_names(const cValue & value)
 {
    // return true if structured value is non-empty and all its member names
-   // (recursively) are APL identifiers
+   // are APL identifiers. Not recursive: every sub-structure is checked
+   // when do_CR10_structured() writes it, so that only a sub-structure
+   // that cannot be written member by member is written as one line.
    //
    if (value.get_rank() != 2 || value.get_cols() != 2)   return false;
 
@@ -569,14 +586,6 @@ bool empty = true;
          if (!Avec::is_first_symbol_char(name[0]))   return false;
          loop(n, name.size())
             if (!Avec::is_symbol_char(name[n]))   return false;
-
-         Cell cache_d;
-         const Cell & data_cell = value.get_cravel(2*r + 1, cache_d);
-         if (Value_P sub = data_cell.try_pointer_value())
-            {
-              if (sub->is_member() && !members_are_names(*sub))
-                 return false;
-            }
        }
 
    return !empty;
@@ -594,7 +603,20 @@ Quad_CR::do_CR10_variable(UCS_string_vector & result,
    // the NAME.member←value form below requires that all member names are
    // APL identifiers, and it produces no line at all for an empty
    // structure. Otherwise use the 2 ⎕TF form NAME←38⎕CR... Bugs37 #18.
+   // NAME may be a member (e.g. SI.locals←38⎕CR... for a member with a
+   // member ⍵), so that only that member is written in one line.
    //
+   // an empty structure (which has no members to assign) as NAME←38⎕CR 8
+   //
+   if (value->is_structured() && value->get_member_count() == 0)
+      {
+        UCS_string line(var_name);
+        line << UTF8_string("←38⎕CR 8");
+        result.push_back(line);
+        Workspace::pop_FC();   // restore ⎕FC
+        return;
+      }
+
    if (value->is_member() && !members_are_names(*value))
       {
         const Token tok = Quad_TF::tf2_var(var_name, *value);
@@ -1007,8 +1029,15 @@ Quad_CR::do_CR10_structured(UCS_string_vector & result,
    if (value->get_rank() != 2)   return "bad rank (structured variable)";
    if (value->get_cols() != 2)   return "bad shape (structured variable)";
 
-   loop(r, value->get_rows())
+   // the members in the order of their names (for readability)
+   //
+std::vector<ShapeItem> rows;
+   if (value->is_structured())   value->used_members(rows, true);
+   else   loop(r, value->get_rows())   rows.push_back(r);
+
+   for (size_t rr = 0; rr < rows.size(); ++rr)
        {
+         const ShapeItem r = rows[rr];
          Cell cache_m;
          const Cell & member_cell = value->get_cravel(2*r, cache_m);
          Value_P member_name_v = member_cell.try_pointer_value();
@@ -1034,8 +1063,24 @@ Quad_CR::do_CR10_structured(UCS_string_vector & result,
             }
          else
             {
-              do_CR10_variable(result, member_path,
-                               data_cell.get_pointer_value().get());
+              // a nested (but not structured) member value, e.g. a nested
+              // vector of strings: as one line NAME.member←value (2 ⎕TF)
+              // if possible, which is more readable than the general 10 ⎕CR
+              // form (with temporary variables) of nested values.
+              //
+              const cValue * sub = data_cell.get_pointer_value().get();
+              if (!sub->is_member())
+                 {
+                   const Token tok = Quad_TF::tf2_var(member_path, *sub);
+                   if (tok.get_Class() == TC_VALUE &&
+                       tok.get_apl_val()->is_char_string() &&
+                       tok.get_apl_val()->element_count())
+                      {
+                        result.push_back(UCS_string(*tok.get_apl_val()));
+                        continue;
+                      }
+                 }
+              do_CR10_variable(result, member_path, sub);
             }
        }
 
@@ -1187,8 +1232,14 @@ int zero_count  = 0;
               const cValue & sub_val = *value.get_pointer_value(v);
               do_CR10_level(result, level + 1, sub_val);
 
-              text << indent << var_level << "[" << v << "]←⊂"
-                   << TMP_VAR(level + 1);                            PUSH_TEXT
+              // a structured value (e.g. an item S of V←S T) is written
+              // as its member table (an N×2 matrix), which 38 ⎕CR makes
+              // structured again. Its members that are structured values
+              // are items of the table and therefore handled the same way.
+              //
+              text << indent << var_level << "[" << v << "]←⊂";
+              if (sub_val.is_member())   text << "38 ⎕CR ";
+              text << TMP_VAR(level + 1);                            PUSH_TEXT
             }
       }
 
@@ -2122,6 +2173,13 @@ Quad_CR::do_CR38(cValue_R B)
         for (p2 = 8; p2 < capacity && p2 < 0x1000000000000;)   p2 += p2;
         if (capacity < p2)   capacity = p2;
 
+        // capacity×2 must not overflow in the Shape (Bugs43 #40)
+        if (capacity > LARGE_INT/2)
+           {
+             MORE_ERROR() << "38 ⎕CR N: N = " << capacity << " is too large";
+             WS_FULL;
+           }
+
         Shape shape_Z(ShapeItem(capacity), ShapeItem(2));
         Value_P Z(shape_Z, LOC);
         loop(c, capacity)
@@ -2750,6 +2808,2296 @@ timeval tv;
 
 const UTF8_string varname_utf(cc);
    return UCS_string(varname_utf);
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::do_CR54(cValue_R B)
+{
+   // store the )SI entry at level B (0 = the oldest entry) as a structured
+   // value into a new variable ∆TMP_N (N such that ∆TMP_N is not yet used)
+   // and return its name.
+   //
+   if (B.get_rank() > 1)          RANK_ERROR;
+   if (B.element_count() != 1)    LENGTH_ERROR;
+
+const APL_Integer level = B.get_near_int(0);
+const StateIndicator * si = Workspace::SI_top();
+   for (; si; si = si->get_parent())   if (si->get_level() == level)   break;
+
+   if (si == 0)
+      {
+        MORE_ERROR() << "54 ⎕CR B: no )SI entry at level B=" << level;
+        DOMAIN_ERROR;
+      }
+
+Value_P Z = SI_entry_value(*si);
+   Z->check_value(LOC);
+
+   // find an unused name ∆TMP_N. A name that is localized somewhere on the
+   // )SI is not unused (its value would disappear with the SI entry).
+   //
+   for (APL_Integer n = 1;; ++n)
+       {
+         UCS_string name(UTF8_string("∆TMP_"));
+         name << n;
+         const Symbol * old = Workspace::lookup_existing_symbol(name);
+         if (old && !old->is_erased())   continue;
+
+         Symbol * sym = Workspace::lookup_symbol(name);
+         Assert(sym);
+         sym->assign(Z, false, LOC);
+         return Value_P(name, LOC);
+       }
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::add_member(Value & Z, const char * name, Value_P val)
+{
+const UTF8_string name_utf(name);
+Cell * data = Z.get_new_member(UCS_string(name_utf));
+
+   // only simple scalars are stored in the member itself. A nested scalar
+   // (e.g. ⊂1 2) is a pointer to the scalar, so that 55 ⎕CR can tell it
+   // from a non-scalar (e.g. 1 2)
+   //
+   if (val->is_simple_scalar())
+      {
+        Cell cache;
+        val->get_cfirst(cache).init_other(data, Z, LOC);
+      }
+   else
+      {
+        new (data) PointerCell(val.get(), Z);
+      }
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::text_lines(const UCS_string & text)
+{
+Value_P Z(text, LOC);
+   Z->check_value(LOC);
+   if (text.size() == 0)   return Z;
+
+   // do_CR35() leaves its result to the check_value() in eval_AB()
+   //
+Value_P lines = do_CR35(*Z);
+   lines->check_value(LOC);
+   return lines;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::SI_entry_value(const StateIndicator & si)
+{
+Value_P Z = EmptyStruct(LOC);
+const Executable & exec = *si.get_executable();
+
+   add_member(*Z, "level",      APL_Integer(si.get_level()));
+   add_member(*Z, "PC",         APL_Integer(si.get_PC()));
+   add_member(*Z, "line",       APL_Integer(exec.get_line(si.get_PC())));
+   add_member(*Z, "executable", executable_value(si));
+   add_member(*Z, "current_stack", prefix_value(si));
+   add_member(*Z, "error",      error_value(si));
+   add_member(*Z, "locals",     locals_value(si));
+   add_member(*Z, "owns_lambda", APL_Integer(si.owns_lambda ? 1 : 0));
+   add_member(*Z, "safe_execution_depth",
+                                 APL_Integer(si.get_safe_execution_depth()));
+   add_member(*Z, "EB_B_failure", si.get_EB_B_failure());
+   add_member(*Z, "void_on_orphan_branch",
+                                 APL_Integer(si.get_void_on_orphan_branch()));
+
+   // the derived functions (e.g. +/ or F¨) that the tokens of current_stack
+   // may refer to
+   //
+// (a structured value with members F1, F2, ..., see prefix_value())
+//
+const DerivedFunctionCache & cache = si.fun_oper_cache;
+Value_P derived = EmptyStruct(LOC);
+   loop(d, cache.size())
+       {
+         char name[20];
+         SPRINTF(name, "F%d", int(d + 1));
+         add_member(*derived, name, function_value(cache[d]));
+       }
+   derived->check_value(LOC);
+   add_member(*Z, "fun_oper_cache", derived);
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::executable_value(const StateIndicator & si)
+{
+Value_P Z = EmptyStruct(LOC);
+const Executable & exec = *si.get_executable();
+
+   switch(exec.get_parse_mode())
+      {
+        case PM_FUNCTION:
+             {
+               add_member(*Z, "parse_mode", UCS_string(UTF8_string("FUNCTION")));
+               const UserFunction * ufun = exec.get_exec_ufun();
+               Assert(ufun);
+               add_member(*Z, "function", function_value(*ufun));
+
+               // a macro is identified by its number (and has no text that
+               // would be of interest)
+               //
+               if (!ufun->is_macro())
+                  add_member(*Z, "text", text_lines(ufun->canonical(false)));
+             }
+             break;
+
+        // ◊ and ⍎ are not bound to a symbol: their executable is created
+        // again from its text, and the body (to which the PC and the parser
+        // stack refer) checks that it is the same.
+        //
+        case PM_STATEMENT_LIST:
+             add_member(*Z, "parse_mode",
+                        UCS_string(UTF8_string("STATEMENT_LIST")));
+             add_member(*Z, "text", exec.get_text(0));
+             add_member(*Z, "body", body_value(exec));
+             break;
+
+        case PM_EXECUTE:
+             add_member(*Z, "parse_mode", UCS_string(UTF8_string("EXECUTE")));
+             add_member(*Z, "text", exec.get_text(0));
+             add_member(*Z, "body", body_value(exec));
+             break;
+
+        default: FIXME;
+      }
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::body_value(const Executable & exec)
+{
+   // a structured value with members B1, B2, ... (and not a vector, see
+   // prefix_value())
+   //
+const Token_string & body = exec.get_body();
+Value_P Z = EmptyStruct(LOC);
+   loop(b, body.size())
+      {
+        char name[20];
+        SPRINTF(name, "B%d", int(b + 1));
+        add_member(*Z, name, token_value(body[b]));
+      }
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::prefix_value(const StateIndicator & si)
+{
+const Prefix & prefix = si.current_stack;
+Value_P Z = EmptyStruct(LOC);
+
+   add_member(*Z, "PC",           APL_Integer(prefix.get_PC()));
+   add_member(*Z, "assign_state", APL_Integer(prefix.get_assign_state()));
+   add_member(*Z, "action",       APL_Integer(prefix.action));
+   add_member(*Z, "lookahead_PC", APL_Integer(prefix.get_lookahead_PC()));
+   add_member(*Z, "prefix_len",   APL_Integer(prefix.prefix_len));
+   if (prefix.restart_PC != Prefix_PC_invalid)
+      add_member(*Z, "restart_PC", APL_Integer(prefix.restart_PC));
+
+   // the lookahead tokens, in the order of )SAVE (see save_Parser())
+   //
+   // tokens is a structured value with members T1, T2, ... (and not a
+   // vector of structured values, which 10 ⎕CR (and therefore )DUMP) would
+   // turn into plain matrices).
+   //
+const int len = prefix.ssize();
+Value_P tokens = EmptyStruct(LOC);
+   loop(s, len)
+      {
+        char name[20];
+        SPRINTF(name, "T%d", int(s + 1));
+        add_member(*tokens, name, token_value(prefix.at(len - s - 1)));
+      }
+   tokens->check_value(LOC);
+   add_member(*Z, "tokens", tokens);
+
+   add_member(*Z, "saved_MISC", token_value(prefix.saved_MISC));
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::error_value(const StateIndicator & si)
+{
+const Error & error = StateIndicator::get_error(&si);
+Value_P Z = EmptyStruct(LOC);
+
+const ErrorCode code = error.get_error_code();
+   add_member(*Z, "code", APL_Integer(code));
+   add_member(*Z, "name", UCS_string(UTF8_string(Error::error_name(code))));
+   add_member(*Z, "error_line_1", error.get_error_line_1());
+   add_member(*Z, "error_line_2", error.get_error_line_2());
+   add_member(*Z, "left_caret",   APL_Integer(error.get_left_caret()));
+   add_member(*Z, "right_caret",  APL_Integer(error.get_right_caret()));
+   add_member(*Z, "show_locked",  APL_Integer(error.get_show_locked()));
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+/// return how often \b sym is pushed when \b ufun is called (see also
+/// Workspace::repair_SI_levels())
+static int
+count_pushes(const UserFunction * ufun, const Symbol * sym)
+{
+   if (ufun == 0)   return 0;
+
+const UserFunction_header & header = ufun->get_header();
+int count = 0;
+   loop(l, header.get_label_count())
+       if (header.get_label(l).sym == sym)   ++count;
+   loop(l, header.local_var_count())
+       if (header.get_local_var(l) == sym)   ++count;
+   if (header.B()  == sym)   ++count;
+   if (header.X()  == sym)   ++count;
+   if (header.RO() == sym)   ++count;
+   if (header.LO() == sym)   ++count;
+   if (header.A()  == sym)   ++count;
+   if (header.Z()  == sym)   ++count;
+   return count;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::locals_value(const StateIndicator & si)
+{
+const UserFunction * ufun = si.get_executable()->get_exec_ufun();
+   if (ufun == 0)   return EmptyStruct(LOC);   // no local names
+
+   // the names that si has localized (labels are not: they are constant)
+   //
+const UserFunction_header & header = ufun->get_header();
+std::vector<Symbol *> names;
+   if (header.Z())    names.push_back(header.Z());
+   if (header.A())    names.push_back(header.A());
+   if (header.LO())   names.push_back(header.LO());
+   if (header.RO())   names.push_back(header.RO());   // like prepare_SI_entry()
+   if (header.X())    names.push_back(header.X());
+   if (header.B())    names.push_back(header.B());
+   loop(l, header.local_var_count())
+       names.push_back(const_cast<Symbol *>(header.get_local_var(l)));
+
+   // Z is a structured value with one member L1, L2, ... per local name
+   // (in the order above), and the name is member name of that member.
+   // The local names themselves (e.g. ⍵ or ⎕IO) are not used as member
+   // names of Z, since they cannot be written as Z.name in 10 ⎕CR (and
+   // therefore in )DUMP).
+   //
+Value_P Z = EmptyStruct(LOC);
+   loop(n, names.size())
+       {
+         Symbol & sym = *names[n];
+
+         // the value stack of sym is: its global value(s) followed by one
+         // item for every push by an )SI entry, the oldest entry first.
+         //
+         int total = 0;   // pushes of all SI entries
+         int upto  = 0;   // pushes of the SI entries up to (and incl.) si
+         for (const StateIndicator * s = Workspace::SI_top(); s;
+              s = s->get_parent())
+             {
+               const int pushes =
+                    count_pushes(s->get_executable()->get_exec_ufun(), &sym);
+               total += pushes;
+               if (s->get_level() <= si.get_level())   upto += pushes;
+             }
+
+         Value_P item = EmptyStruct(LOC);
+         add_member(*item, "name", sym.get_name());
+
+         const int idx = sym.value_stack_size() - total + upto - 1;
+         if (idx < 0 || idx >= sym.value_stack_size())   // inconsistent
+            {
+              add_member(*item, "name_class", APL_Integer(-1));
+            }
+         else
+            {
+              const ValueStackItem & vsi = sym[idx];
+              // name_class like ⎕NC: 0 (unused) ... 5 (system variable)
+              add_member(*item, "name_class",
+                         APL_Integer(vsi.get_NC() & NC_case_mask));
+              switch(vsi.get_NC())
+                 {
+                   case NC_VARIABLE:
+                        if (const cValue * val = vsi.get_val_cptr())
+                           add_member(*item, "value", CLONE(val, LOC));
+                        break;
+
+                   case NC_FUNCTION:
+                   case NC_OPERATOR:
+                        if (const Function * fun = vsi.get_function())
+                           add_member(*item, "value", function_value(*fun));
+                        break;
+
+                   case NC_LABEL:
+                        add_member(*item, "value",
+                                   APL_Integer(vsi.get_label()));
+                        break;
+
+                   case NC_SYSTEM_VAR:
+                        add_member(*item, "key", APL_Integer(vsi.get_key()));
+                        break;
+
+                   default: break;   // e.g. NC_UNUSED_USER_NAME
+                 }
+            }
+
+         item->check_value(LOC);
+         char member[20];
+         SPRINTF(member, "L%d", int(n + 1));
+         add_member(*Z, member, item);
+       }
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::token_value(const Token_loc & tloc)
+{
+const Token & tok = tloc.get_token();
+Value_P Z = EmptyStruct(LOC);
+
+   add_member(*Z, "PC",       APL_Integer(tloc.get_PC()));
+   add_member(*Z, "tag",      APL_Integer(tok.get_tag()));
+   add_member(*Z, "tag_name", tok.tag_name());
+
+   switch(tok.get_ValueType())
+      {
+        case TV_NONE: break;
+
+        case TV_CHAR: add_member(*Z, "value",
+                                 CharScalar(tok.get_char_val(), LOC));
+                      break;
+
+        case TV_INT:  add_member(*Z, "value",
+                                 APL_Integer(tok.get_int_val()));
+                      break;
+
+        case TV_FLT:  add_member(*Z, "value",
+                                 FloatScalar(tok.get_flt_val(), LOC));
+                      break;
+
+        case TV_CPX:  add_member(*Z, "value",
+                                 ComplexScalar(tok.get_cpx_real(),
+                                               tok.get_cpx_imag(), LOC));
+                      break;
+
+        case TV_SYM:  add_member(*Z, "symbol",
+                                 tok.get_sym_ptr()->get_name());
+                      break;
+
+        case TV_LIN:  add_member(*Z, "line",
+                                 APL_Integer(tok.get_fun_line()));
+                      break;
+
+        case TV_VAL:  if (Value_P val = tok.get_apl_val())
+                         add_member(*Z, "value", CLONE(val.get(), LOC));
+                      break;
+
+        case TV_INDEX:
+             {
+               // the items of the index in internal order (i.e. like
+               // )SAVE does), elided items (e.g. in A[;1]) as ⍬
+               //
+               const IndexExpr & idx = tok.get_index_val();
+               const ShapeItem rank = idx.get_rank();
+               Value_P items(rank, LOC);
+               Value_P elided(rank, LOC);
+               loop(i, rank)
+                   {
+                     const cValue * val = idx.get_axis_value(rank - i - 1);
+                     if (val)
+                        {
+                          Value_P sub = CLONE(val, LOC);
+                          items->next_ravel_Value(sub.get());
+                          elided->next_ravel_0();
+                        }
+                     else
+                        {
+                          Value_P sub = Idx0(LOC);
+                          items->next_ravel_Pointer(sub.get());
+                          elided->next_ravel_1();
+                        }
+                   }
+               if (rank == 0)   // not expected, but harmless
+                  {
+                    items  = Idx0(LOC);
+                    elided = Idx0(LOC);
+                  }
+               items->check_value(LOC);
+               elided->check_value(LOC);
+               add_member(*Z, "index",  items);
+               add_member(*Z, "elided", elided);
+               if (idx.get_assign_state() != ASS_none)
+                  add_member(*Z, "index_assign",
+                             APL_Integer(idx.get_assign_state()));
+             }
+             break;
+
+        case TV_FUN:  if (cFunction_P fun = tok.get_function())
+                         add_member(*Z, "function", function_value(*fun));
+                      break;
+
+        default: FIXME;
+      }
+
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+Symbol *
+Quad_CR::ufun_symbol(const UserFunction * ufun, int & depth)
+{
+   // see also XML_Saving_Archive::save_Function_name()
+   //
+Symbol * sym = Workspace::lookup_existing_symbol(ufun->get_name());
+   depth = sym ? sym->get_exec_ufun_depth(ufun) : -1;
+   if (depth >= 0)   return sym;
+
+   // a named lambda, e.g. L←{÷⍵}, is called λ1 internally: find the
+   // (global) symbol that holds it. Not a local name that holds it (e.g.
+   // the operand ⍶ of a macro, or a local L←{÷⍵}): such a lambda is
+   // described by its text and found again in the body of its function
+   // (see find_lambda()), since the local name does not exist (yet) when
+   // 55 ⎕CR needs the lambda.
+   //
+   if (ufun->is_lambda())
+      {
+        const std::vector<const Symbol *> all = Workspace::get_all_symbols();
+        loop(a, all.size())
+            {
+              Symbol * s = const_cast<Symbol *>(all[a]);
+              depth = s->get_exec_ufun_depth(ufun);
+              if (depth == 0)   return s;
+            }
+      }
+
+   depth = -1;
+   return 0;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::function_value(const Function & fun)
+{
+Value_P Z = EmptyStruct(LOC);
+const UserFunction * ufun = fun.get_func_ufun();
+
+   if (fun.is_macro())
+      {
+        Assert(ufun);
+        add_member(*Z, "kind",      UCS_string(UTF8_string("macro")));
+        add_member(*Z, "macro_num", APL_Integer(ufun->get_macnum()));
+      }
+   else if (fun.is_derived())
+      {
+        const DerivedFunction & dfn =
+                                static_cast<const DerivedFunction &>(fun);
+        add_member(*Z, "kind", UCS_string(UTF8_string("derived")));
+
+        // where the derived function is: member F<index> of fun_oper_cache
+        // of the )SI entry at level owner_level (so that 55 ⎕CR can refer
+        // to the same derived function, e.g. in a token or in an operand ⍶)
+        //
+        for (const StateIndicator * si = Workspace::SI_top(); si;
+             si = si->get_parent())
+            {
+              const DerivedFunctionCache & cache = si->fun_oper_cache;
+              int index = -1;
+              loop(d, cache.size())
+                  if (&cache[d] == &dfn)   { index = d;   break; }
+              if (index == -1)   continue;
+
+              add_member(*Z, "owner_level", APL_Integer(si->get_level()));
+              add_member(*Z, "index",       APL_Integer(index + 1));
+              break;
+            }
+
+        if (cFunction_P oper = dfn.get_OPER())
+           add_member(*Z, "OPER", function_value(*oper));
+
+        if (Value_P lo_val = dfn.get_bound_LO_value())
+           add_member(*Z, "LO_value", CLONE(lo_val.get(), LOC));
+        else if (cFunction_P lo = dfn.get_LO())
+           add_member(*Z, "LO", function_value(*lo));
+
+        if (Value_P ro_val = dfn.get_bound_RO_value())
+           add_member(*Z, "RO_value", CLONE(ro_val.get(), LOC));
+        else if (cFunction_P ro = dfn.get_RO())
+           add_member(*Z, "RO", function_value(*ro));
+
+        if (const cValue * axis = dfn.get_AXIS())
+           add_member(*Z, "AXIS", CLONE(axis, LOC));
+      }
+   else if (ufun)   // ∇-function or lambda
+      {
+        int depth = -1;
+        if (const Symbol * sym = ufun_symbol(ufun, depth))   // named
+           {
+             add_member(*Z, "kind", UCS_string(UTF8_string("defined")));
+             add_member(*Z, "name", sym->get_name());
+             add_member(*Z, "symbol_level", APL_Integer(depth));
+
+             // a function in a local name (e.g. made by ⎕FX in the function
+             // that localizes the name) exists only in that )SI entry: its
+             // text is needed to create it again (see prepare_rest())
+             //
+             if (depth > 0 && !ufun->is_macro())
+                add_member(*Z, "text", text_lines(ufun->canonical(false)));
+           }
+        else                                                 // anonymous
+           {
+             add_member(*Z, "kind", UCS_string(UTF8_string("lambda")));
+             add_member(*Z, "name", ufun->get_name());
+             add_member(*Z, "text", text_lines(ufun->canonical(false)));
+           }
+      }
+   else if (fun.is_native())   // a native function (A ⎕FX B)
+      {
+        // like a defined function: the name and the level in the value
+        // stack of its symbol (which )LOAD has made again with ⎕FX)
+        //
+        add_member(*Z, "kind", UCS_string(UTF8_string("native")));
+        add_member(*Z, "name", fun.get_name());
+        APL_Integer level = -1;
+        if (const Symbol * sym = Workspace::lookup_existing_symbol(
+                                                           fun.get_name()))
+           {
+             loop(l, sym->value_stack_size())
+                {
+                  const ValueStackItem & vsi = (*sym)[l];
+                  if ((vsi.get_NC() == NC_FUNCTION ||
+                       vsi.get_NC() == NC_OPERATOR) &&
+                      vsi.get_function() == &fun)   { level = l;   break; }
+                }
+           }
+        add_member(*Z, "symbol_level", level);
+      }
+   else   // primitive or quad function
+      {
+        add_member(*Z, "kind", UCS_string(UTF8_string("primitive")));
+        add_member(*Z, "name", ID::get_name_UCS(fun.get_Id()));
+        add_member(*Z, "id",   APL_Integer(fun.get_Id()));
+      }
+
+   Z->check_value(LOC);
+   return Z;
+}
+//════════════════════════════════════════════════════════════════════════════
+/// the checked data of one )SI entry for 55 ⎕CR
+struct Quad_CR::SI_restore
+{
+   /// one name localized by the )SI entry, with its value
+   struct Local
+      {
+        Symbol      * sym;          ///< the local name
+        int           name_class;   ///< like ⎕NC
+        Value_P       value;        ///< if name_class == 2
+        cFunction_P   function;     ///< if name_class ∈ 3 4
+        bool          owns_lambda;  ///< function is a new lambda (ref'd)
+        bool          owns_fun;     ///< function was fixed from its text
+      };
+
+   /// constructor
+   SI_restore()
+   : level(-1),
+     exec(0),
+     owns_exec(false),
+     ufun(0),
+     owns_lambda(false),
+     PC(Prefix_PC_0),
+     assign_state(ASS_none),
+     action(RA_CONTINUE),
+     lookahead_PC(Prefix_PC_invalid),
+     prefix_len(0),
+     restart_PC(Prefix_PC_invalid),
+     error(E_NO_ERROR, LOC),
+     void_on_orphan_branch(false)
+   {}
+
+   /// destructor: free the indices (if any) of the tokens and the new
+   /// lambdas (if any) that were not pushed
+   ~SI_restore()
+      {
+        loop(t, tokens.size())   free_index(tokens[t]);
+        free_index(saved_MISC);
+        if (owns_lambda)   release_lambda(ufun);
+        if (owns_exec)     delete exec;
+        loop(l, locals.size())
+            {
+              if (locals[l].owns_lambda)
+                 release_lambda(locals[l].function->get_func_ufun());
+              if (locals[l].owns_fun)
+                 delete locals[l].function->get_func_ufun();
+            }
+      }
+
+   /// release a lambda made by new_lambda()
+   static void release_lambda(const UserFunction * lambda)
+      { const_cast<UserFunction *>(lambda)->decrement_refcount(LOC); }
+
+   /// free the IndexExpr of tloc, if any
+   static void free_index(Token_loc & tloc)
+      {
+        if (tloc.get_ValueType() == TV_INDEX)
+           {
+             IndexExpr & idx = tloc.get_token().get_index_val();
+             tloc.copy(Token_loc(Token(), Function_PC_0), LOC);
+             delete &idx;
+           }
+      }
+
+   /// the level of the )SI entry when 54 ⎕CR was made (to which the
+   /// owner_level of derived functions refer)
+   APL_Integer level;
+
+   /// the derived functions of the )SI entry (re-created from its
+   /// fun_oper_cache, moved into the entry by push_SI_entry())
+   DerivedFunctionCache fun_oper_cache;
+
+   /// the (original) levels and the derived functions of the entries below
+   /// (in the same chain), to which derived functions may refer
+   std::vector< std::pair<APL_Integer, const DerivedFunctionCache *> > below;
+
+   /// the executables of the entries below (in the same chain), the oldest
+   /// first, in whose bodies anonymous lambdas may be (e.g. an operand ⍶
+   /// that was passed on by a macro)
+   std::vector<const Executable *> below_execs;
+
+   /// the executable of the )SI entry (a function or a ⍎)
+   const Executable * exec;
+
+   /// true if exec is a new ⍎ (made by ExecuteList::fix()) that was not
+   /// pushed (yet)
+   bool owns_exec;
+
+   /// the function of the )SI entry (0 for ⍎)
+   const UserFunction * ufun;
+
+   /// true if ufun is a new lambda (made by new_lambda())
+   bool owns_lambda;
+
+   /// the program counter
+   Prefix_PC PC;
+
+   /// the local names with their values, in the order of pushing them
+   std::vector<Local> locals;
+
+   /// the parser state
+   Assign_state assign_state;
+   R_action action;                        ///< the parser state
+   Prefix_PC lookahead_PC;                 ///< the parser state
+   int prefix_len;                         ///< the parser state
+   Prefix_PC restart_PC;                   ///< the parser state
+   std::vector<Token_loc> tokens;          ///< the parser stack
+   Token_loc saved_MISC;                   ///< the parser state
+
+   /// the error that has suspended the )SI entry
+   Error error;
+
+   /// see StateIndicator
+   UCS_string EB_B_failure;
+
+   /// see StateIndicator
+   bool void_on_orphan_branch;
+};
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::dump_SI(ostream & out)
+{
+   // write the )SI as:
+   //
+   // ⍝ )SI with N levels: L immediate execution lines ... (see below)
+   // ⍝ structured variable ∆SI              ⍝ one block per chain
+   //   ∆SI.E0.level←0                        ⍝ E0: the immediate execution
+   //   ∆SI.E1.level←1                        ⍝ line, E1…En: the entries above
+   //   ...
+   // ⍝ end of structured variable ∆SI
+   // 55 ⎕CR '∆SI'
+   // )ERASE ∆SI
+   // ...                                     ⍝ the next chain
+   // ⍝ end of )SI
+   //
+   // A chain is an immediate execution entry (which replaces the 55 ⎕CR
+   // line when )LOAD executes it) and the function entries above it. A chain without functions
+   // (e.g. a failed statement in immediate execution) has nothing to restore.
+   // Since every chain is a self-contained block, the user can delete the
+   // blocks of the newer chains (like → would remove them).
+   //
+const StateIndicator * top = Workspace::SI_top();
+   if (top == 0)   return;   // no )SI
+const int levels = top->get_level() + 1;
+
+std::vector<const StateIndicator *> entries;   // the oldest first
+   for (const StateIndicator * si = Workspace::SI_top(); si;
+        si = si->get_parent())   entries.insert(entries.begin(), si);
+
+std::vector< std::vector<const StateIndicator *> > chains;
+UCS_string reason;   // why the )SI cannot be saved (if it cannot)
+   loop(e, entries.size())
+      {
+        const StateIndicator * si = entries[e];
+        switch(si->get_parse_mode())
+           {
+             case PM_STATEMENT_LIST:   // start of a new chain (E0)
+                  chains.push_back(std::vector<const StateIndicator *>());
+                  chains.back().push_back(si);
+                  break;
+
+             case PM_FUNCTION:
+             case PM_EXECUTE:   // ⍎ (⎕EA etc. are refused below)
+                  if (chains.size())   chains.back().push_back(si);
+                  else   reason = UTF8_string("no immediate execution entry");
+                  break;
+
+             default:
+                  reason = UTF8_string("an )SI entry of an unknown kind");
+           }
+      }
+
+   // ⍎, ⎕EA, and ⎕EC refuse )DUMP (see Bif_F1_EXECUTE::execute_command()).
+   // As a safeguard against other ways of executing )DUMP from a running
+   // statement: then the top entry and its chain are not suspended but
+   // running (the top entry has no error), and they are not saved. These
+   // are also the only entries in safe execution (e.g. of ⎕EA) that could
+   // be on the )SI, since an error in safe execution unwinds the )SI up to
+   // the entry that has started it.
+   //
+int running = 0;   // the levels of the running statement (if any)
+   if (reason.size() == 0 && chains.size() &&
+       StateIndicator::get_error(top).get_error_code() == E_NO_ERROR)
+      {
+        running = chains.back().size();   // incl. its immediate execution
+        chains.pop_back();
+      }
+
+   // the values of the entries (as 54 ⎕CR would make them), and their names
+   //
+// the error of the top entry (which a failed check below would overwrite)
+//
+const Error top_error = StateIndicator::get_error(top);
+const UCS_string top_more = Workspace::more_error();
+
+// a chain that cannot be restored is not saved (with the reason why), but
+// the other chains are (each chain is restored by its own 55 ⎕CR)
+//
+std::vector< std::vector<Value_P> > values(chains.size());
+std::vector<UCS_string> failed(chains.size());   // why chain c is not saved
+   for (size_t c = 0; reason.size() == 0 && c < chains.size(); ++c)
+       {
+         // an immediate execution line without function or ⍎ entries above
+         // it (e.g. a failed 1÷0) is restored like the others (it is then
+         // the top entry, and must have failed)
+         //
+
+         loop(f, chains[c].size())
+            {
+              Value_P V = SI_entry_value(*chains[c][f]);
+              V->check_value(LOC);
+
+              // can 55 ⎕CR restore V? (also checks the order of entries).
+              // A failed check throws an APL error, which must not be
+              // printed (as in safe execution, see update_error_info()).
+              //
+              struct Silent   // restores safe_execution_depth of top
+                 {
+                   Silent(StateIndicator & s)
+                   : si(s), old_depth(s.safe_execution_depth)
+                   { si.safe_execution_depth = old_depth + 1; }
+
+                   ~Silent()
+                   { si.safe_execution_depth = old_depth; }
+
+                   StateIndicator & si;
+                   const int old_depth;
+                 } silent(*const_cast<StateIndicator *>(top));
+
+              try
+                 {
+                   SI_restore R;
+                   loop(b, f)   // the live entries below
+                      {
+                        R.below.push_back(std::make_pair(
+                              APL_Integer(chains[c][b]->get_level()),
+                              &chains[c][b]->fun_oper_cache));
+                        R.below_execs.push_back(
+                              chains[c][b]->get_executable());
+                      }
+                   const Executable * caller = f ? chains[c][f - 1]
+                                                   ->get_executable() : 0;
+                   prepare_SI_entry(R, *V,
+                                    size_t(f) == chains[c].size() - 1,
+                                    caller);
+                 }
+              catch (const Error & err)
+                 {
+                   // throw_apl_error() has stored err in the top entry;
+                   // restore its own error (and )MORE) below
+                   //
+                   UCS_string why = Workspace::more_error();
+                   if (why.size() == 0)
+                      why = UTF8_string(Error::error_name(
+                                                 err.get_error_code()));
+                   Workspace::more_error().clear();
+
+                   // strip the "55 ⎕CR B: " prefix of the )MORE text
+                   //
+                   const UCS_string prefix(UTF8_string("55 ⎕CR B: "));
+                   if (why.starts_with(prefix))
+                      why = UCS_string(why, prefix.size(),
+                                       why.size() - prefix.size());
+                   failed[c] = why;
+                   values[c].clear();
+                   break;
+                 }
+
+              values[c].push_back(V);
+            }
+       }
+
+   StateIndicator::get_error(const_cast<StateIndicator *>(top)) = top_error;
+   Workspace::more_error() = top_more;
+
+   if (reason.size())
+      {
+        out << "⍝ )SI with " << levels << (levels == 1 ? " level" : " levels")
+            << " not saved: " << reason
+            << endl << endl;
+        return;
+      }
+
+   // e.g. ⍝ )SI with 2 levels: 1 immediate execution line (restored by
+   //      55 ⎕CR) and 1 function or ⍎ entry
+   //
+   {
+     int lines = 0;     // immediate execution lines with entries above
+     int funs = 0;      // function or ⍎ entries
+     int bad = 0;       // levels of chains that cannot be restored
+     loop(c, chains.size())
+        {
+          if (values[c].size())   { ++lines;   funs += values[c].size() - 1; }
+          else if (failed[c].size())   bad += chains[c].size();
+        }
+
+     out << "⍝ )SI with " << levels << (levels == 1 ? " level: " : " levels: ")
+         << lines << " immediate execution line"
+         << (lines == 1 ? "" : "s") << " (restored by 55 ⎕CR) and "
+         << funs << " function or ⍎ entr" << (funs == 1 ? "y" : "ies");
+     if (bad)
+        out << ", " << bad << (bad == 1 ? " level" : " levels")
+            << " that cannot be restored (see below)";
+     if (running)
+        out << ", " << running << (running == 1 ? " level" : " levels")
+            << " of the statement that runs )DUMP (not restored)";
+     out << endl;
+   }
+
+   // the name of the variable: ∆SI, or ∆SI_N if ∆SI is used (e.g. by the
+   // user or localized in a suspended function). The variable is erased
+   // after each chain, so all chains can use the same name.
+   //
+UCS_string name(UTF8_string("∆SI"));
+   for (int n = 2;; ++n)
+       {
+         const Symbol * old = Workspace::lookup_existing_symbol(name);
+         if (old == 0 || old->is_erased())   break;
+         name = UCS_string(UTF8_string("∆SI_"));
+         name << n;
+       }
+
+   loop(c, chains.size())
+      {
+        if (failed[c].size())   // e.g. a native function in a token
+           {
+             out << "⍝ not restored: " << chains[c][0]->get_executable()
+                                                    ->get_text(0)
+                 << ": " << failed[c] << endl;
+             continue;
+           }
+
+        if (values[c].size() == 0)   continue;   // nothing to restore
+
+        Value_P chain = EmptyStruct(LOC);
+        loop(f, values[c].size())
+           {
+             UCS_string member(UTF8_string("E"));   // E0: the line
+             member << f;
+             add_member(*chain, UTF8_string(member).c_str(), values[c][f]);
+           }
+        chain->check_value(LOC);
+
+        UCS_string_vector CR10;
+        do_CR10_variable(CR10, name, chain.get());
+        out << "⍝ structured variable " << name << endl;
+        loop(l, CR10.size())   out << "  " << CR10[l] << endl;
+        out << "⍝ end of structured variable " << name << endl
+            << "55 ⎕CR '" << name << "'" << endl
+            << ")ERASE " << name << endl;
+      }
+
+   out << "⍝ end of )SI" << endl << endl;
+}
+//────────────────────────────────────────────────────────────────────────────
+Token
+Quad_CR::do_CR55(cValue_R B)
+{
+   // push the )SI entries in the variables named in B (made by 54 ⎕CR, the
+   // oldest first) on top of the )SI entry that calls 55 ⎕CR, like a call
+   // of the function of the oldest entry from that statement would do, but
+   // continuing at the point where the entries were interrupted. The top
+   // entry is then suspended again by its error.
+   //
+   // B is the name of one variable or a nested vector of names. A variable
+   // with members E1, E2, ... (as )DUMP writes them) stands for the entries
+   // in these members (one chain of )SI entries, the oldest first).
+   //
+UCS_string_vector names;
+   if (B.is_char_string())   names.push_back(UCS_string(B));
+   else if (B.get_rank() <= 1)
+      {
+        loop(b, B.element_count())
+           {
+             Cell cache;
+             Value_P name = B.get_cravel(b, cache).try_pointer_value();
+             if (!name || !name->is_char_string())
+                {
+                  MORE_ERROR() << "55 ⎕CR B: B[" << b << "] is not a name";
+                  DOMAIN_ERROR;
+                }
+             names.push_back(UCS_string(*name));
+           }
+      }
+   else   RANK_ERROR;
+
+   if (names.size() == 0)   LENGTH_ERROR;
+
+   // 55 ⎕CR is only allowed in immediate execution (where the result of the
+   // oldest entry goes, when it returns)
+   //
+const StateIndicator * caller = Workspace::SI_top();
+   if (caller == 0 || caller->get_parse_mode() != PM_STATEMENT_LIST ||
+       caller->get_safe_execution_depth())
+      {
+        MORE_ERROR() << "55 ⎕CR B is only allowed in immediate execution";
+        DOMAIN_ERROR;
+      }
+
+   // 55 ⎕CR is only allowed in the )LOAD of a workspace written by )DUMP.
+   // The structured variables that it reads are then those in the file, and
+   // changing them means hand-editing the file. Elsewhere they could be
+   // changed by ordinary assignments and 55 ⎕CR would have to defend against
+   // every conceivable forgery.
+   //
+   if (InputFile::current_file() == 0 ||
+       !InputFile::current_file()->copy_filter.loading)
+      {
+        MORE_ERROR() << "55 ⎕CR B is only allowed in the )LOAD of a"
+                        " workspace written by )DUMP";
+        DOMAIN_ERROR;
+      }
+
+   // the structured values
+   //
+std::vector<const cValue *> entries;
+   loop(n, names.size())
+      {
+        const Symbol * sym = Workspace::lookup_existing_symbol(names[n]);
+        const cValue * V = 0;
+        if (sym && sym->get_NC() == NC_VARIABLE)   V = sym->get_val_cptr();
+        if (V == 0 || !V->is_member())
+           {
+             MORE_ERROR() << "55 ⎕CR B: " << names[n]
+                          << " is not a variable made by 54 ⎕CR";
+             DOMAIN_ERROR;
+           }
+
+        if (V->get_member_data(UCS_string(UTF8_string("level"))))
+           {
+             entries.push_back(V);   // a single entry
+             continue;
+           }
+
+        // a chain E1, E2, ...
+        //
+        if (!V->get_member_data(UCS_string(UTF8_string("E0"))) &&
+            !V->get_member_data(UCS_string(UTF8_string("E1"))))
+           {
+             MORE_ERROR() << "55 ⎕CR B: " << names[n]
+                          << " has neither a member level nor E0 or E1";
+             DOMAIN_ERROR;
+           }
+
+        // E0 (optional) is the immediate execution line of the chain
+        //
+        const int first = V->get_member_data(UCS_string(UTF8_string("E0")))
+                        ? 0 : 1;
+        int last = first;
+        for (;; ++last)
+            {
+              UCS_string member(UTF8_string("E"));
+              member << last;
+              if (!V->get_member_data(member))   break;
+              entries.push_back(&struct_struct(*V,
+                                               UTF8_string(member).c_str()));
+            }
+        --last;
+
+        if (last - first + 1 != V->get_member_count())
+           {
+             MORE_ERROR() << "55 ⎕CR B: " << names[n] << " has members"
+                          << " other than E" << first << " ... E" << last;
+             DOMAIN_ERROR;
+           }
+      }
+
+   // the first entry may be an immediate execution line (E0 of )DUMP).
+   // It is not pushed, but replaces the statement that calls 55 ⎕CR once
+   // the entries above it are pushed (see restore_pending_line()), so that
+   // the rest of the line (e.g. 2× of 2×FOO 3) is executed when they
+   // return. Other entries must not be immediate execution lines.
+   //
+   loop(e, entries.size())
+      {
+        const cValue & exec = struct_struct(*entries[e], "executable");
+        if (struct_string(exec, "parse_mode") ==
+            UCS_string(UTF8_string("STATEMENT_LIST")))
+           {
+             if (e)
+                {
+                  MORE_ERROR() << "55 ⎕CR B: only the first )SI entry can be"
+                                  " one of immediate execution";
+                  DOMAIN_ERROR;
+                }
+           }
+      }
+
+   // check and push the entries, the oldest first. A failure pops the
+   // entries already pushed.
+   //
+size_t pushed = 0;
+SI_restore * line = 0;   // the immediate execution line (if any)
+   try
+      {
+        const Executable * caller = 0;
+        std::vector< std::pair<APL_Integer, const DerivedFunctionCache *> >
+             below;   // the original levels and caches of pushed entries
+        std::vector<const Executable *> below_execs;
+        loop(e, entries.size())
+           {
+             if (e == 0 && struct_string(struct_struct(*entries[0],
+                                                       "executable"),
+                                         "parse_mode") ==
+                           UCS_string(UTF8_string("STATEMENT_LIST")))
+                {
+                  // a line alone (e.g. a failed 1÷0) is the top entry
+                  line = new SI_restore;
+                  prepare_SI_entry(*line, *entries[0], entries.size() == 1, 0);
+                  caller = line->exec;
+                  below.push_back(std::make_pair(line->level,
+                                                 &line->fun_oper_cache));
+                  below_execs.push_back(line->exec);
+                  continue;
+                }
+
+             SI_restore R;
+             R.below = below;
+             R.below_execs = below_execs;
+             prepare_SI_entry(R, *entries[e], size_t(e) == entries.size() - 1,
+                              caller);
+             push_SI_entry(R);
+             caller = R.exec;
+             below.push_back(std::make_pair(R.level,
+                                &Workspace::SI_top()->fun_oper_cache));
+             below_execs.push_back(R.exec);
+             ++pushed;
+           }
+      }
+   catch (...)
+      {
+        while (pushed--)   Workspace::pop_SI(LOC);
+        delete line;
+        throw;
+      }
+
+   // the top entry throws its error when it is run (StateIndicator::run()),
+   // and then the line (if any) replaces the statement that calls 55 ⎕CR
+   //
+   // A line alone replaces the statement that calls 55 ⎕CR when that
+   // statement runs next (i.e. right after it has returned TOK_SI_PUSHED
+   // below), and then throws its error.
+   //
+   delete pending_line;   // (should not happen)
+   pending_line = line;
+   pending_line_si = line ? const_cast<StateIndicator *>(caller) : 0;
+   Workspace::SI_top()->rethrow_error = true;
+   return Token(TOK_SI_PUSHED);
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::prepare_SI_entry(SI_restore & R, const cValue & V, bool top,
+                          const Executable * caller)
+{
+   R.level = struct_int(V, "level");
+
+const cValue & executable = struct_struct(V, "executable");
+const UCS_string parse_mode = struct_string(executable, "parse_mode");
+   if (parse_mode == UCS_string(UTF8_string("EXECUTE")))
+      prepare_execute(R, executable);
+   else if (parse_mode == UCS_string(UTF8_string("FUNCTION")))
+      prepare_function(R, executable, caller);
+   else if (parse_mode == UCS_string(UTF8_string("STATEMENT_LIST")))
+      prepare_statements(R, executable);
+   else
+      {
+        MORE_ERROR() << "55 ⎕CR B: only )SI entries of defined functions,"
+                        " lambdas, ⍎, and immediate execution can be restored";
+        DOMAIN_ERROR;
+      }
+
+   // the program counter
+   //
+const APL_Integer pc = struct_int(V, "PC");
+   if (pc < 0 || size_t(pc) > R.exec->get_body().size() ||
+       (R.ufun && !R.ufun->is_lambda() &&   // see XML read_SI_entry()
+        !R.ufun->is_valid_line(R.ufun->get_line(Prefix_PC(pc)))))
+      {
+        MORE_ERROR() << "55 ⎕CR B: bad PC=" << pc;
+        DOMAIN_ERROR;
+      }
+   R.PC = Prefix_PC(pc);
+
+   prepare_rest(R, V, top, caller);
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::prepare_execute(SI_restore & R, const cValue & executable)
+{
+   // a new ⍎ of the same text (see XML_Loading_Archive::read_SI_Execute())
+   //
+const UCS_string text = struct_string(executable, "text");
+ExecuteList * exec = ExecuteList::fix(text, LOC);
+   if (exec == 0)
+      {
+        MORE_ERROR() << "55 ⎕CR B: ⍎" << text << " cannot be parsed";
+        DOMAIN_ERROR;
+      }
+   R.exec = exec;
+   R.owns_exec = true;
+
+   if (!(exec->get_text(0) == text))
+      {
+        MORE_ERROR() << "55 ⎕CR B: ⍎" << text << " was changed";
+        DOMAIN_ERROR;
+      }
+
+   check_body(R, executable);
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::check_body(SI_restore & R, const cValue & executable)
+{
+   if (!executable.get_member_data(UCS_string(UTF8_string("body"))))
+      return;   // e.g. made before 54 ⎕CR stored the body
+
+const cValue & old_body = struct_struct(executable, "body");
+Token_string & body = const_cast<Token_string &>(R.exec->get_body());
+
+   // a multi-line literal of an immediate execution line is not in its
+   // text: StatementList::fix() has replaced the TOK_MARKER for it by the
+   // value, which is in the old body.
+   //
+   loop(b, body.size())
+      {
+        if (body[b].get_tag() != TOK_MARKER)   continue;
+
+        char name[20];
+        SPRINTF(name, "B%d", int(b + 1));
+        const cValue * T = old_body.get_member_data(
+                                    UCS_string(UTF8_string(name)))
+                         ? &struct_struct(old_body, name) : 0;
+        if (T == 0 || struct_int(*T, "tag") != TOK_APL_VALUE1 ||
+            !T->get_member_data(UCS_string(UTF8_string("value"))))
+           break;   // the comparison below fails
+
+        Value_P literal = CLONE(struct_value(*T, "value").get(), LOC);
+        body[b].copy(Token_loc(Token(TOK_APL_VALUE1, literal),
+                               body[b].get_PC()), LOC);
+      }
+
+Value_P new_body = body_value(*R.exec);
+   if (!Bif_F12_EQUIV::do_eval_AB(old_body, *new_body))
+      {
+        MORE_ERROR() << "55 ⎕CR B: the body of "
+                     << (R.exec->get_parse_mode() == PM_EXECUTE ? "⍎" : "")
+                     << R.exec->get_text(0) << " has changed (e.g. by a"
+                        " different version of GNU APL)";
+        DOMAIN_ERROR;
+      }
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::prepare_statements(SI_restore & R, const cValue & executable)
+{
+   // a new statement list of the same text (see XML_Loading_Archive::
+   // read_SI_entry())
+   //
+const UCS_string text = struct_string(executable, "text");
+StatementList * exec = StatementList::fix(text, Value_P(), LOC);
+   if (exec == 0)
+      {
+        MORE_ERROR() << "55 ⎕CR B: " << text << " cannot be parsed";
+        DOMAIN_ERROR;
+      }
+   R.exec = exec;
+   R.owns_exec = true;
+
+   if (!(exec->get_text(0) == text))
+      {
+        MORE_ERROR() << "55 ⎕CR B: " << text << " was changed";
+        DOMAIN_ERROR;
+      }
+
+   check_body(R, executable);
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::prepare_function(SI_restore & R, const cValue & executable,
+                          const Executable * caller)
+{
+   // the function of the entry must be the one in the workspace. An
+   // anonymous lambda is the one in the body of the caller (e.g. {÷⍵} in
+   // Z←{÷⍵} B), or else (e.g. called from immediate execution) a new one
+   // that is owned by the )SI entry (like in XML_Loading_Archive).
+   //
+const cValue & F = struct_struct(executable, "function");
+cFunction_P fun = find_lambda(F, caller);
+   if (fun == 0)   fun = find_lambda_below(F, R);
+   if (fun == 0 && struct_string(F, "kind") ==
+                   UCS_string(UTF8_string("lambda")))
+      {
+        UserFunction * lambda = new_lambda(F);
+        R.owns_lambda = true;
+        fun = lambda;
+      }
+   else if (fun == 0)   fun = struct_function(F, 0, 0);
+
+   R.ufun = fun->get_func_ufun();
+   R.exec = R.ufun;
+   if (R.ufun == 0 || fun != R.ufun)
+      {
+        MORE_ERROR() << "55 ⎕CR B: the )SI entry is not one of a defined"
+                        " function";
+        DOMAIN_ERROR;
+      }
+
+   // a macro (e.g. of F¨) has no text in 54 ⎕CR: it is identified by its
+   // number, and it cannot be changed
+   //
+   if (R.ufun->is_macro())   return;
+
+   {
+     // the indentation of the lines may differ, e.g. after )DUMP and )LOAD
+     // of a function with lines indented by more than one blank
+     //
+     Value_P text = struct_value(executable, "text");
+     if (!same_lines(*text, *text_lines(R.ufun->canonical(false)), true))
+        {
+          MORE_ERROR() << "55 ⎕CR B: function " << R.ufun->get_name()
+                       << " was changed";
+          DOMAIN_ERROR;
+        }
+   }
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::prepare_rest(SI_restore & R, const cValue & V, bool top,
+                      const Executable * caller)
+{
+   // what is not supported (yet)
+   //
+   // (owns_lambda is not restored as such: a new lambda is owned by the
+   // entry, see above)
+   //
+   if (struct_int(V, "safe_execution_depth"))
+      {
+        // an error in safe execution (e.g. of ⎕EA) unwinds the )SI up to
+        // the entry that has started it, so such an entry is never
+        // suspended, but running (e.g. 54 ⎕CR in ⎕EA)
+        //
+        MORE_ERROR() << "55 ⎕CR B: )SI entries in safe execution (e.g. of"
+                        " ⎕EA) are not suspended and cannot be restored";
+        DOMAIN_ERROR;
+      }
+
+   // the derived functions F1, F2, ... of the entry, the oldest first, since
+   // a derived function may refer to an older one (e.g. F¨¨ to F¨). They
+   // come before the locals and the tokens, which may refer to them.
+   //
+   {
+     const cValue & cache = struct_struct(V, "fun_oper_cache");
+     const ShapeItem count = cache.get_member_count();
+     loop(d, count)
+        {
+          char name[20];
+          SPRINTF(name, "F%d", int(d + 1));
+          build_derived(R, struct_struct(cache, name), d + 1);
+        }
+   }
+   R.EB_B_failure = struct_string(V, "EB_B_failure");
+   R.void_on_orphan_branch = struct_int(V, "void_on_orphan_branch") != 0;
+
+   // the error. The top entry must have one (which suspends it again)
+   //
+   {
+     const cValue & E = struct_struct(V, "error");
+     const APL_Integer code = struct_int(E, "code");
+     switch(code)
+        {
+#define err_def(c, _txt, _maj, _min) case E_ ## c:
+#include "Error.def"
+               break;
+          default:
+               MORE_ERROR() << "55 ⎕CR B: bad error code " << code;
+               DOMAIN_ERROR;
+        }
+
+     if (top && code == E_NO_ERROR)
+        {
+          MORE_ERROR() << "55 ⎕CR B: the last )SI entry was not interrupted"
+                          " by an error";
+          DOMAIN_ERROR;
+        }
+
+     new (&R.error) Error(ErrorCode(code), LOC);
+     R.error.set_error_line_1(
+                 UTF8_string(struct_string(E, "error_line_1")).c_str());
+     R.error.set_error_line_2(struct_string(E, "error_line_2"),
+                              struct_int(E, "left_caret"),
+                              struct_int(E, "right_caret"));
+     R.error.set_show_locked(struct_int(E, "show_locked") != 0);
+   }
+
+   // the local names, in the order of UserFunction::eval_XXX() (none for ⍎)
+   //
+   if (R.ufun)
+   {
+     const UserFunction_header & header = R.ufun->get_header();
+     std::vector<Symbol *> syms;
+     if (header.Z())    syms.push_back(header.Z());
+     if (header.A())    syms.push_back(header.A());
+     if (header.LO())   syms.push_back(header.LO());
+     if (header.RO())   syms.push_back(header.RO());
+     if (header.X())    syms.push_back(header.X());
+     if (header.B())    syms.push_back(header.B());
+     loop(l, header.local_var_count())
+         syms.push_back(const_cast<Symbol *>(header.get_local_var(l)));
+
+     // the members L1, L2, ... of locals (see locals_value()), by name
+     //
+     const cValue & locals = struct_struct(V, "locals");
+     std::vector<Value_P> items;
+     for (int l = 1;; ++l)
+         {
+           char member[20];
+           SPRINTF(member, "L%d", l);
+           const Cell * data =
+                 locals.get_member_data(UCS_string(UTF8_string(member)));
+           if (data == 0)   break;
+           Value_P item = data->try_pointer_value();
+           if (!item || !item->is_member())
+              {
+                MORE_ERROR() << "55 ⎕CR B: bad local " << member;
+                DOMAIN_ERROR;
+              }
+           items.push_back(item);
+         }
+
+     if (items.size() != size_t(locals.get_member_count()) ||
+         items.size() != syms.size())
+        {
+          MORE_ERROR() << "55 ⎕CR B: bad number of local names";
+          DOMAIN_ERROR;
+        }
+
+     loop(s, syms.size())
+        {
+          SI_restore::Local local = { syms[s], 0, Value_P(), 0, false,
+                                      false };
+          Value_P item = items[s];
+          if (!item || !item->is_member() ||
+              !(struct_string(*item, "name") == syms[s]->get_name()))
+             {
+               MORE_ERROR() << "55 ⎕CR B: no local " << syms[s]->get_name();
+               DOMAIN_ERROR;
+             }
+
+          local.name_class = struct_int(*item, "name_class");
+          switch(local.name_class)
+             {
+               case 0: break;   // unused name
+               case 2: local.value = CLONE(struct_value(*item, "value").get(),
+                                           LOC);
+                       break;
+               case 3:
+               case 4: {
+                         // e.g. an anonymous lambda operand ⍶ of a lambda
+                         // operator, which is in the body of the caller,
+                         // or else a new one (owned by the local name)
+                         //
+                         const cValue & LF = struct_struct(*item, "value");
+                         local.function = local_function(LF, *syms[s]);
+                         if (local.function)   // fixed from its text
+                            {
+                              local.owns_fun = true;
+                              break;
+                            }
+                         local.function = find_lambda(LF, caller);
+                         if (!local.function)   // e.g. a local L←{...}
+                            local.function = find_lambda(LF, R.exec);
+                         if (!local.function)   // passed on, e.g. by a macro
+                            local.function = find_lambda_below(LF, R);
+                         if (!local.function && struct_string(LF, "kind") ==
+                             UCS_string(UTF8_string("lambda")))
+                            {
+                              local.function = new_lambda(LF);
+                              local.owns_lambda = true;
+                            }
+                         else if (!local.function)
+                            local.function = struct_function(LF, 0, &R);
+                       }
+                       break;
+               default: MORE_ERROR() << "55 ⎕CR B: local "
+                                     << syms[s]->get_name()
+                                     << " has bad name_class "
+                                     << local.name_class;
+                        DOMAIN_ERROR;
+             }
+          R.locals.push_back(local);
+        }
+   }
+
+   // the parser state (see also XML_Loading_Archive::read_Parser())
+   //
+   {
+     const cValue & P = struct_struct(V, "current_stack");
+     const APL_Integer ass_state  = struct_int(P, "assign_state");
+     const APL_Integer action     = struct_int(P, "action");
+     if (ass_state < ASS_none || ass_state > ASS_unknown ||
+         action < RA_CONTINUE || action > RA_FIXME)
+        {
+          MORE_ERROR() << "55 ⎕CR B: bad parser state";
+          DOMAIN_ERROR;
+        }
+     R.assign_state = Assign_state(ass_state);
+     R.action       = R_action(action);
+     R.lookahead_PC = Prefix_PC(struct_int(P, "lookahead_PC"));
+     R.prefix_len   = struct_int(P, "prefix_len");
+
+     if (P.get_member_data(UCS_string(UTF8_string("restart_PC"))))
+        {
+          const APL_Integer restart_PC = struct_int(P, "restart_PC");
+          const Token_string & body = R.exec->get_body();
+          if (restart_PC < 0 || size_t(restart_PC) >= body.size() ||
+              (restart_PC > 0 && body[restart_PC - 1].get_Class() != TC_END))
+             {
+               MORE_ERROR() << "55 ⎕CR B: bad restart_PC=" << restart_PC;
+               DOMAIN_ERROR;
+             }
+          R.restart_PC = Prefix_PC(restart_PC);
+        }
+
+     // the tokens T1, T2, ... (see prefix_value())
+     //
+     const cValue & tokens = struct_struct(P, "tokens");
+     const ShapeItem token_count = tokens.get_member_count();
+     if (token_count >= Prefix::MAX_CONTENT_1)
+        {
+          MORE_ERROR() << "55 ⎕CR B: too many tokens";
+          DOMAIN_ERROR;
+        }
+     loop(t, token_count)
+        {
+          char name[20];
+          SPRINTF(name, "T%d", int(t + 1));
+          R.tokens.push_back(struct_token(struct_struct(tokens, name), R));
+        }
+
+     R.saved_MISC.copy(struct_token(struct_struct(P, "saved_MISC"), R),
+                       LOC);
+     if (R.saved_MISC.get_ValueType() == TV_INDEX)   // see read_Parser()
+        {
+          MORE_ERROR() << "55 ⎕CR B: bad saved_MISC";
+          DOMAIN_ERROR;
+        }
+   }
+
+   // an entry that has called the next entry waits for its result. The
+   // last entry may wait too if the entries that it has called were not
+   // suspendable and were removed by their error (e.g. the macro of
+   // '0' ⎕EB 'FOO 1'); it has failed (see above) in any case.
+   //
+const bool waits = R.tokens.size() &&
+                   R.tokens.back().get_tag() == TOK_SI_PUSHED;
+   if (!top && !waits)
+      {
+        MORE_ERROR() << "55 ⎕CR B: an )SI entry (but the last) has not called"
+                        " a function";
+        DOMAIN_ERROR;
+      }
+}
+//────────────────────────────────────────────────────────────────────────────
+cFunction_P
+Quad_CR::local_function(const cValue & LF, Symbol & sym)
+{
+   // LF (made by function_value()) is a defined function in the local name
+   // sym of the entry being restored (e.g. made by ⎕FX in that function)
+   // if it has a text and is at the level that pushing sym will create.
+   // Create it from its text (UserFunction::fix() binds it to the top of
+   // its symbol, so sym is pushed temporarily).
+   //
+   if (struct_string(LF, "kind") != UCS_string(UTF8_string("defined")) ||
+       !LF.get_member_data(UCS_string(UTF8_string("text")))            ||
+       !(struct_string(LF, "name") == sym.get_name())                  ||
+       struct_int(LF, "symbol_level") != sym.value_stack_size())
+      return 0;
+
+Value_P text = struct_value(LF, "text");
+UCS_string fun_text;
+   loop(l, text->element_count())
+      {
+        Cell cache;
+        Value_P line = text->get_cravel(l, cache).try_pointer_value();
+        if (!line || !line->is_char_string())
+           {
+             MORE_ERROR() << "55 ⎕CR B: bad text of local function "
+                          << sym.get_name();
+             DOMAIN_ERROR;
+           }
+        if (l)   fun_text << UNI_LF;
+        fun_text << UCS_string(*line);
+      }
+
+   sym.push();
+int err_line = 0;
+UserFunction * ufun = UserFunction::fix(fun_text, err_line, false, LOC,
+                                        UTF8_string("55 ⎕CR"), true);
+const bool bound = ufun && sym.get_NC() == NC_FUNCTION &&
+                   sym.get_function() == ufun;
+   sym.pop();
+
+   if (!bound)
+      {
+        delete ufun;
+        MORE_ERROR() << "55 ⎕CR B: the local function " << sym.get_name()
+                     << " cannot be defined";
+        DOMAIN_ERROR;
+      }
+
+   if (!same_lines(*text, *text_lines(ufun->canonical(false)), true))
+      {
+        delete ufun;
+        MORE_ERROR() << "55 ⎕CR B: the text of the local function "
+                     << sym.get_name() << " has changed";
+        DOMAIN_ERROR;
+      }
+
+   return ufun;
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::push_SI_entry(SI_restore & R)
+{
+   // like UserFunction::eval_XXX(), but with the values of the local names
+   // that they had when the entry was interrupted, and continuing at R.PC.
+   //
+   Workspace::push_SI(R.exec, LOC);
+StateIndicator & si = *Workspace::SI_top();
+   R.owns_exec = false;   // a new ⍎ is now owned by si (see ~StateIndicator())
+
+
+   // a new lambda is now owned by si (and released by ~StateIndicator())
+   //
+   if (R.owns_lambda)
+      {
+        si.set_owns_lambda();
+        R.owns_lambda = false;
+      }
+
+   loop(l, R.locals.size())
+      {
+        SI_restore::Local & local = R.locals[l];
+        Symbol & sym = *local.sym;
+        if (local.name_class == 2)
+           {
+             if (Avec::is_quad(sym.get_name()[0]))   // e.g. ⎕IO
+                {
+                  sym.push();
+                  sym.assign(local.value, true, LOC);
+                }
+             else
+                {
+                  sym.push_value(local.value);
+                }
+           }
+        else if (local.function)
+           {
+             sym.push_function(local.function);
+
+             // a new lambda is now owned by sym (and released by pop())
+             //
+             if (local.owns_lambda)
+                {
+                  sym.set_top_owns_lambda();
+                  local.owns_lambda = false;
+                }
+
+             // an existing lambda in a local name or in Z (e.g. L←{...} in
+             // the function) is released by pop_local() when the function
+             // returns: take a reference, like assign_named_lambda() does.
+             // (Not for operands, which pop() releases without one.)
+             //
+             else if (R.ufun && local.function->is_lambda())
+                {
+                  const UserFunction_header & header = R.ufun->get_header();
+                  bool popped_local = &sym == header.Z();
+                  loop(v, header.local_var_count())
+                      if (&sym == header.get_local_var(v))
+                         popped_local = true;
+                  if (popped_local)
+                     const_cast<UserFunction *>(
+                                local.function->get_func_ufun())
+                         ->increment_refcount(LOC, "55 ⎕CR local λ");
+                }
+
+             // a function fixed from its text is now owned by sym (and
+             // freed by pop_local(), like one made by ⎕FX)
+             //
+             local.owns_fun = false;
+           }
+        else   sym.push();
+      }
+
+   // labels
+   //
+   if (R.ufun)
+      {
+        const UserFunction_header & header = R.ufun->get_header();
+        loop(l, header.get_label_count())
+            header.get_label(l).sym->push_label(header.get_label(l).line);
+      }
+
+   restore_parser(si, R);
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::restore_parser(StateIndicator & si, SI_restore & R)
+{
+   // the parser (see also XML_Loading_Archive::read_Parser())
+   //
+Prefix & parser = si.current_stack;
+   parser.goto_PC(R.PC);   // resets si.fun_oper_cache
+
+   // the derived functions (the tokens and locals of R point to them),
+   // after goto_PC() which would clear them
+   //
+   si.fun_oper_cache.swap(R.fun_oper_cache);
+   parser.set_assign_state(R.assign_state);
+   parser.action = R.action;
+   parser.set_lookahead_PC(R.lookahead_PC);
+   parser.prefix_len = R.prefix_len;
+   parser.restart_PC = R.restart_PC;
+   loop(t, R.tokens.size())
+      {
+        parser.push(R.tokens[t]);
+        if (R.tokens[t].get_ValueType() == TV_INDEX)   // now owned by parser
+           const_cast<Token_loc &>(R.tokens[t])
+                                 .copy(Token_loc(Token(), Function_PC_0), LOC);
+      }
+   parser.saved_MISC.copy(R.saved_MISC, LOC);
+
+   StateIndicator::get_error(&si) = R.error;
+   si.set_EB_B_failure(R.EB_B_failure);
+   if (R.void_on_orphan_branch)   si.set_void_on_orphan_branch();
+}
+//────────────────────────────────────────────────────────────────────────────
+Quad_CR::SI_restore * Quad_CR::pending_line = 0;
+StateIndicator * Quad_CR::pending_line_si = 0;
+
+void
+Quad_CR::restore_pending_line()
+{
+   if (pending_line == 0)   return;
+
+SI_restore * R = pending_line;
+StateIndicator * si = pending_line_si;
+   pending_line = 0;
+   pending_line_si = 0;
+
+   // si must still be on the )SI (it is the caller of the entries that
+   // 55 ⎕CR has pushed)
+   //
+bool found = false;
+   for (const StateIndicator * s = Workspace::SI_top(); s; s = s->get_parent())
+       if (s == si)   { found = true;   break; }
+
+   if (!found || si->get_parse_mode() != PM_STATEMENT_LIST)
+      {
+        delete R;
+        return;
+      }
+
+   // the statement that has called 55 ⎕CR is done (it waits for the result
+   // of the entries that 55 ⎕CR has pushed, which now go to the restored
+   // line instead). Replace its statements by those of the restored line.
+   // The parser refers to the body of its executable, so it is re-created.
+   //
+   si->current_stack.clean_up();
+   si->fun_oper_cache.reset();
+   si->current_stack.~Prefix();
+   delete si->executable;
+   si->executable = R->exec;
+   R->owns_exec = false;   // now owned by si (see ~StateIndicator())
+   new (&si->current_stack) Prefix(*si, R->exec->get_body());
+
+   restore_parser(*si, *R);
+   delete R;
+}
+//────────────────────────────────────────────────────────────────────────────
+cFunction_P
+Quad_CR::find_lambda(const cValue & F, const Executable * body)
+{
+   if (body == 0 ||
+       struct_string(F, "kind") != UCS_string(UTF8_string("lambda")))
+      return 0;
+
+   // see also XML_Loading_Archive::find_lambda()
+   //
+const UCS_string name = struct_string(F, "name");
+Value_P text = struct_value(F, "text");
+const Token_string & tokens = body->get_body();
+   loop(b, tokens.size())
+      {
+        const Token & tok = tokens[b];
+        if (tok.get_ValueType() != TV_FUN)   continue;
+        cFunction_P fun = tok.get_function();
+        const UserFunction * ufun = fun ? fun->get_func_ufun() : 0;
+        if (ufun == 0 || !ufun->is_lambda() || ufun->is_macro() ||
+            fun != ufun || !(ufun->get_name() == name))   continue;
+
+        if (same_lines(*text, *text_lines(ufun->canonical(false))))
+           return fun;
+      }
+
+   return 0;
+}
+//────────────────────────────────────────────────────────────────────────────
+cFunction_P
+Quad_CR::find_lambda_below(const cValue & F, const SI_restore & R)
+{
+   // the anonymous lambda F in the body of an entry below R, the youngest
+   // first (e.g. an operand ⍶ that a macro has passed on)
+   //
+   for (size_t b = R.below_execs.size(); b > 0; --b)
+       {
+         if (cFunction_P lambda = find_lambda(F, R.below_execs[b - 1]))
+            return lambda;
+       }
+   return 0;
+}
+//────────────────────────────────────────────────────────────────────────────
+UserFunction *
+Quad_CR::new_lambda(const cValue & F)
+{
+   // see also XML_Loading_Archive::read_lambda()
+   //
+const UCS_string name = struct_string(F, "name");
+Value_P text = struct_value(F, "text");
+
+   // the number of the lambda, e.g. 1 for λ1
+   //
+Lambda_number lambda_num = LAMBDA_NUM_0;
+   if (name.size() > 1 && name[0] == UNI_LAMBDA)
+      {
+        int num = 0;
+        for (ShapeItem n = 1; n < name.ssize(); ++n)
+            {
+              if (name[n] < '0' || name[n] > '9')   { num = 0;   break; }
+              num = 10*num + (name[n] - '0');
+            }
+        lambda_num = Lambda_number(num);
+      }
+
+UCS_string lambda;
+   loop(l, text->element_count())
+      {
+        Cell cache;
+        Value_P line = text->get_cravel(l, cache).try_pointer_value();
+        if (!line || !line->is_char_string())
+           {
+             MORE_ERROR() << "55 ⎕CR B: bad text of lambda " << name;
+             DOMAIN_ERROR;
+           }
+        if (l)   lambda << UNI_LF;
+        lambda << UCS_string(*line);
+      }
+
+Symbol dummy(ID_No_ID);
+UserFunction * ufun = UserFunction::fix_lambda(dummy, lambda, lambda_num);
+   if (ufun == 0)
+      {
+        MORE_ERROR() << "55 ⎕CR B: the lambda " << name
+                     << " cannot be defined";
+        DOMAIN_ERROR;
+      }
+   ufun->increment_refcount(LOC, "55 ⎕CR λ");
+
+   if (!same_lines(*text, *text_lines(ufun->canonical(false))))
+      {
+        ufun->decrement_refcount(LOC);
+        MORE_ERROR() << "55 ⎕CR B: the lambda " << name
+                     << " was changed";
+        DOMAIN_ERROR;
+      }
+
+   return ufun;
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Quad_CR::build_derived(SI_restore & R, const cValue & D, int index)
+{
+   // see also XML_Loading_Archive::instantiate_derived_functions()
+   //
+   if (struct_string(D, "kind") != UCS_string(UTF8_string("derived")))
+      {
+        MORE_ERROR() << "55 ⎕CR B: F" << index
+                     << " of fun_oper_cache is not a derived function";
+        DOMAIN_ERROR;
+      }
+
+   // the operator (e.g. ¨ or a defined operator) and the operands, which
+   // are functions (possibly older derived functions of the same entry),
+   // or values (e.g. the 0 in F⍤0)
+   //
+cFunction_P OPER = struct_function(struct_struct(D, "OPER"), R.exec, &R);
+
+Token tok_LO;
+Token tok_RO;
+bool has_LO = false;
+bool has_RO = false;
+   if (D.get_member_data(UCS_string(UTF8_string("LO_value"))))
+      {
+        new (&tok_LO) Token(TOK_APL_VALUE1,
+                            CLONE(struct_value(D, "LO_value").get(), LOC));
+        has_LO = true;
+      }
+   else if (D.get_member_data(UCS_string(UTF8_string("LO"))))
+      {
+        new (&tok_LO) Token(TOK_FUN2,
+                            struct_function(struct_struct(D, "LO"),
+                                            R.exec, &R));
+        has_LO = true;
+      }
+
+   if (D.get_member_data(UCS_string(UTF8_string("RO_value"))))
+      {
+        new (&tok_RO) Token(TOK_APL_VALUE1,
+                            CLONE(struct_value(D, "RO_value").get(), LOC));
+        has_RO = true;
+      }
+   else if (D.get_member_data(UCS_string(UTF8_string("RO"))))
+      {
+        new (&tok_RO) Token(TOK_FUN2,
+                            struct_function(struct_struct(D, "RO"),
+                                            R.exec, &R));
+        has_RO = true;
+      }
+
+Value_P X;
+   if (D.get_member_data(UCS_string(UTF8_string("AXIS"))))
+      X = CLONE(struct_value(D, "AXIS").get(), LOC);
+
+   R.fun_oper_cache.get(has_LO ? &tok_LO : 0, OPER, has_RO ? &tok_RO : 0,
+                        X, LOC);
+}
+//────────────────────────────────────────────────────────────────────────────
+cFunction_P
+Quad_CR::find_derived(const cValue & D, const SI_restore & R)
+{
+   // D was made by function_value(): F<index> of the fun_oper_cache of the
+   // )SI entry at level owner_level (when 54 ⎕CR was made)
+   //
+   if (!D.get_member_data(UCS_string(UTF8_string("owner_level"))))
+      {
+        MORE_ERROR() << "55 ⎕CR B: a derived function that is not in the"
+                        " fun_oper_cache of an )SI entry cannot be restored";
+        DOMAIN_ERROR;
+      }
+
+const APL_Integer owner = struct_int(D, "owner_level");
+const APL_Integer index = struct_int(D, "index");
+
+const DerivedFunctionCache * cache = 0;
+   if (owner == R.level)   cache = &R.fun_oper_cache;
+   else
+      {
+        loop(b, R.below.size())
+            if (R.below[b].first == owner)   cache = R.below[b].second;
+      }
+
+   if (cache == 0)
+      {
+        MORE_ERROR() << "55 ⎕CR B: a derived function of the )SI entry at"
+                        " level " << owner << ", which is not restored";
+        DOMAIN_ERROR;
+      }
+
+   if (index < 1 || size_t(index) > cache->size())
+      {
+        MORE_ERROR() << "55 ⎕CR B: bad derived function F" << index
+                     << " of the )SI entry at level " << owner;
+        DOMAIN_ERROR;
+      }
+
+   return &(*cache)[index - 1];
+}
+//────────────────────────────────────────────────────────────────────────────
+cFunction_P
+Quad_CR::struct_function(const cValue & F, const Executable * body,
+                         const SI_restore * R)
+{
+const UCS_string kind = struct_string(F, "kind");
+
+   if (kind == UCS_string(UTF8_string("macro")))
+      {
+        const APL_Integer num = struct_int(F, "macro_num");
+        if (num > Macro::MAC_NONE && num < Macro::MAC_COUNT)
+           {
+             if (const Macro * macro =
+                    Macro::get_macro(Macro::Macro_num(num)))   return macro;
+           }
+        MORE_ERROR() << "55 ⎕CR B: bad macro number " << num;
+        DOMAIN_ERROR;
+      }
+
+   if (kind == UCS_string(UTF8_string("derived")))
+      {
+        if (R)   return find_derived(F, *R);
+        MORE_ERROR() << "55 ⎕CR B: a derived function cannot be restored"
+                        " here";
+        DOMAIN_ERROR;
+      }
+
+   if (cFunction_P lambda = find_lambda(F, body))   return lambda;
+   if (R)
+      {
+        if (cFunction_P lambda = find_lambda_below(F, *R))   return lambda;
+      }
+
+   if (kind == UCS_string(UTF8_string("primitive")))
+      {
+        const APL_Integer id = struct_int(F, "id");
+        if (cFunction_P fun = ID::get_system_function(Id(id)))   return fun;
+        MORE_ERROR() << "55 ⎕CR B: bad function id " << id;
+        DOMAIN_ERROR;
+      }
+
+   if (kind == UCS_string(UTF8_string("defined")))
+      {
+        const UCS_string name = struct_string(F, "name");
+        const APL_Integer level = struct_int(F, "symbol_level");
+        Symbol * sym = name.size() && !Avec::is_quad(name[0])
+                     ? Workspace::lookup_existing_symbol(name) : 0;
+        if (sym && level >= 0 && level < sym->value_stack_size())
+           {
+             const ValueStackItem & vsi = (*sym)[level];
+             if (vsi.get_NC() == NC_FUNCTION || vsi.get_NC() == NC_OPERATOR)
+                return vsi.get_function();
+           }
+
+        MORE_ERROR() << "55 ⎕CR B: no function " << name
+                     << " at symbol level " << level;
+        DOMAIN_ERROR;
+      }
+
+   if (kind == UCS_string(UTF8_string("lambda")))
+      {
+        MORE_ERROR() << "55 ⎕CR B: the anonymous lambda "
+                     << struct_string(F, "name") << " cannot be restored here";
+        DOMAIN_ERROR;
+      }
+
+   if (kind == UCS_string(UTF8_string("native")))
+      {
+        const UCS_string name = struct_string(F, "name");
+        const APL_Integer level = struct_int(F, "symbol_level");
+        Symbol * sym = name.size() && !Avec::is_quad(name[0])
+                     ? Workspace::lookup_existing_symbol(name) : 0;
+        if (sym && level >= 0 && level < sym->value_stack_size())
+           {
+             const ValueStackItem & vsi = (*sym)[level];
+             if ((vsi.get_NC() == NC_FUNCTION || vsi.get_NC() == NC_OPERATOR)
+                 && vsi.get_function()->is_native())
+                return vsi.get_function();
+           }
+
+        MORE_ERROR() << "55 ⎕CR B: no native function " << name
+                     << " at symbol level " << level;
+        DOMAIN_ERROR;
+      }
+
+   MORE_ERROR() << "55 ⎕CR B: functions of kind " << kind
+                << " cannot be restored (yet)";
+   DOMAIN_ERROR;
+}
+//────────────────────────────────────────────────────────────────────────────
+bool
+Quad_CR::same_lines(const cValue & A, const cValue & B, bool trim)
+{
+   // A and B are nested vectors of lines (see text_lines()). If trim is
+   // true then leading and trailing blanks of the lines are ignored.
+   //
+   if (A.element_count() != B.element_count())   return false;
+   loop(l, A.element_count())
+       {
+         Cell cache_a, cache_b;
+         Value_P a = A.get_cravel(l, cache_a).try_pointer_value();
+         Value_P b = B.get_cravel(l, cache_b).try_pointer_value();
+         if (!a || !b || !a->is_char_string() || !b->is_char_string())
+            return false;
+         UCS_string line_a(*a);
+         UCS_string line_b(*b);
+         if (trim)
+            {
+              line_a.remove_leading_and_trailing_whitespaces();
+              line_b.remove_leading_and_trailing_whitespaces();
+            }
+         if (!(line_a == line_b))   return false;
+       }
+   return true;
+}
+//────────────────────────────────────────────────────────────────────────────
+Token_loc
+Quad_CR::struct_token(const cValue & T, const SI_restore & R)
+{
+const Executable * body = R.exec;
+
+   // see also XML_Loading_Archive::read_Token()
+   //
+   // a negative PC is Function_PC_invalid, e.g. of an unused saved_MISC
+   // (and not 0 like in read_Token(), so that 54 ⎕CR shows it unchanged)
+   //
+APL_Integer pc = struct_int(T, "PC");
+   if (pc < 0)   pc = Function_PC_invalid;
+
+const TokenTag tag = TokenTag(struct_int(T, "tag"));
+Token tok;
+
+   switch(TokenValueType(int(tag) & int(TV_MASK)))
+      {
+        case TV_NONE:
+             new (&tok) Token(tag);
+             break;
+
+        case TV_CHAR:
+             {
+               Value_P val = struct_value(T, "value");
+               if (!val->is_scalar() || !val->is_character_cell(0))
+                  DOMAIN_ERROR;
+               new (&tok) Token(tag, val->get_char_value(0));
+             }
+             break;
+
+        case TV_INT:
+             new (&tok) Token(tag, int64_t(struct_int(T, "value")));
+             break;
+
+        case TV_FLT:
+             {
+               Value_P val = struct_value(T, "value");
+               if (!val->is_scalar() || !val->is_real_cell(0))  DOMAIN_ERROR;
+               Cell cache;
+               new (&tok) Token(tag, val->get_cfirst(cache).get_real_value());
+             }
+             break;
+
+        case TV_CPX:
+             {
+               Value_P val = struct_value(T, "value");
+               if (!val->is_numeric_scalar())   DOMAIN_ERROR;
+               Cell cache;
+               const Cell & cell = val->get_cfirst(cache);
+               new (&tok) Token(tag, cell.get_real_value(),
+                                     cell.get_imag_value());
+             }
+             break;
+
+        case TV_SYM:
+             {
+               const UCS_string name = struct_string(T, "symbol");
+               Symbol * sym = 0;
+               if (name.size() && !Avec::is_digit(name[0]))
+                  sym = Avec::is_quad(name[0])
+                      ? Workspace::lookup_existing_symbol(name)
+                      : Workspace::lookup_symbol(name);
+               if (sym == 0)
+                  {
+                    MORE_ERROR() << "55 ⎕CR B: bad symbol " << name;
+                    DOMAIN_ERROR;
+                  }
+               new (&tok) Token(tag, sym);
+             }
+             break;
+
+        case TV_LIN:
+             new (&tok) Token(tag, Function_Line(struct_int(T, "line")));
+             break;
+
+        case TV_VAL:
+             new (&tok) Token(tag, CLONE(struct_value(T, "value").get(), LOC));
+             break;
+
+        case TV_INDEX:
+             {
+               Value_P items  = struct_value(T, "index");
+               Value_P elided = struct_value(T, "elided");
+               const ShapeItem rank = items->element_count();
+               if (rank > MAX_RANK || elided->element_count() != rank)
+                  {
+                    MORE_ERROR() << "55 ⎕CR B: bad index";
+                    DOMAIN_ERROR;
+                  }
+
+               Assign_state astate = ASS_none;
+               if (T.get_member_data(UCS_string(UTF8_string("index_assign"))))
+                  {
+                    const APL_Integer ass = struct_int(T, "index_assign");
+                    if (ass >= ASS_none && ass <= ASS_unknown)
+                       astate = Assign_state(ass);
+                  }
+
+               IndexExpr * idx = new IndexExpr(astate, LOC);
+               loop(r, rank)
+                   {
+                     Cell cache_e, cache_i;
+                     if (elided->get_cravel(r, cache_e).get_near_int())
+                        {
+                          idx->add_index(Value_P());
+                        }
+                     else
+                        {
+                          Value_P item;
+                          const Cell & cell_i = items->get_cravel(r, cache_i);
+                          if (Value_P sub = cell_i.try_pointer_value())
+                             {
+                               item = CLONE(sub.get(), LOC);
+                             }
+                          else   // simple scalar index
+                             {
+                               item = Value_P(LOC);
+                               item->next_ravel_Cell(cell_i);
+                               item->check_value(LOC);
+                             }
+                          idx->add_index(item);
+                        }
+                   }
+               new (&tok) Token(tag, *idx);
+
+               // a complete index of rank 1 becomes the (axis) value of tok,
+               // which does not keep idx (see read_Token())
+               //
+               if (tok.get_ValueType() != TV_INDEX)   delete idx;
+             }
+             break;
+
+        case TV_FUN:
+             new (&tok) Token(tag,
+                              struct_function(struct_struct(T, "function"),
+                                              body, &R));
+             break;
+
+        default:
+             MORE_ERROR() << "55 ⎕CR B: bad token tag " << APL_Integer(tag);
+             DOMAIN_ERROR;
+      }
+
+   return Token_loc(tok, Function_PC(pc));
+}
+//────────────────────────────────────────────────────────────────────────────
+const Cell &
+Quad_CR::struct_member(const cValue & S, const char * name)
+{
+const UTF8_string name_utf(name);
+const Cell * cell = S.is_member() ? S.get_member_data(UCS_string(name_utf))
+                                  : 0;
+   if (cell == 0)
+      {
+        MORE_ERROR() << "55 ⎕CR B: missing member " << name;
+        DOMAIN_ERROR;
+      }
+   return *cell;
+}
+//────────────────────────────────────────────────────────────────────────────
+Value_P
+Quad_CR::struct_value(const cValue & S, const char * name)
+{
+const Cell & cell = struct_member(S, name);
+   if (Value_P val = cell.try_pointer_value())   return val;
+
+   // a simple scalar
+   //
+Value_P Z(LOC);
+   Z->next_ravel_Cell(cell);
+   Z->check_value(LOC);
+   return Z;
+}
+//────────────────────────────────────────────────────────────────────────────
+APL_Integer
+Quad_CR::struct_int(const cValue & S, const char * name)
+{
+const Cell & cell = struct_member(S, name);
+   if (!cell.is_near_int())
+      {
+        MORE_ERROR() << "55 ⎕CR B: member " << name << " is not an integer";
+        DOMAIN_ERROR;
+      }
+   return cell.get_near_int();
+}
+//────────────────────────────────────────────────────────────────────────────
+UCS_string
+Quad_CR::struct_string(const cValue & S, const char * name)
+{
+Value_P val = struct_value(S, name);
+   if (val->element_count() == 0)   return UCS_string();
+   if (!val->is_char_string() && !val->is_char_scalar())
+      {
+        MORE_ERROR() << "55 ⎕CR B: member " << name << " is not a string";
+        DOMAIN_ERROR;
+      }
+   return UCS_string(*val);
+}
+//────────────────────────────────────────────────────────────────────────────
+const cValue &
+Quad_CR::struct_struct(const cValue & S, const char * name)
+{
+const Cell & cell = struct_member(S, name);
+const Value_P val = cell.try_pointer_value();
+   if (!val || !val->is_member())
+      {
+        MORE_ERROR() << "55 ⎕CR B: member " << name
+                     << " is not a structured value";
+        DOMAIN_ERROR;
+      }
+   return *val;   // owned by S
 }
 //════════════════════════════════════════════════════════════════════════════
 

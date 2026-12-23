@@ -83,3 +83,106 @@ DOMAIN ERROR
 
       )CHECK BRIEF
 
+
+      ⍝ )SIS shows the failed statement: a ◊ in a string, in a lambda, or in a
+      ⍝ comment does not end a statement
+      ⍎'K←7 ◊ 1÷0'
+DOMAIN ERROR
+      1÷0
+      ^^
+
+
+      )SIS
+**        1÷0
+**        ^^
+*  ⍎'K←7 ◊ 1÷0'
+   ^
+
+
+      )SIC
+
+
+      'a◊b' ◊ 1÷0
+a◊b
+DOMAIN ERROR
+      1÷0
+      ^^
+
+
+      )SIS
+*  1÷0
+   ^
+
+
+      )SIC
+
+
+      {⍵ ◊ ⍵} 1 ◊ 2÷0 ◊ 3
+1
+1
+DOMAIN ERROR
+      2÷0
+      ^^
+
+
+      )SIS
+*  2÷0
+   ^
+
+
+      )SIC
+
+
+      "x\"◊" ◊ 4÷0
+x"◊
+DOMAIN ERROR
+      4÷0
+      ^^
+
+
+      )SIS
+*  4÷0
+   ^
+
+
+      )SIC
+
+
+      5÷0 ⍝ a ◊ b
+DOMAIN ERROR
+      5÷0
+      ^^
+
+
+      )SIS
+*  5÷0
+   ^
+
+
+      )SIC
+
+
+∇Z←EXEC_SIS_F B
+ Z←'a◊b' ◊ Z←B÷0 ◊ Z←'c◊d'
+∇
+
+
+      EXEC_SIS_F 1
+DOMAIN ERROR
+EXEC_SIS_F[1]  Z←B÷0
+                 ^^
+
+
+      )SIS
+EXEC_SIS_F[1]  Z←B÷0
+                 ^^
+*  EXEC_SIS_F 1
+   ^
+
+
+      )SIC
+
+
+      )ERASE EXEC_SIS_F K
+
+

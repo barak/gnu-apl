@@ -137,3 +137,21 @@ MOTHER
 
       ⍝ ==================================
 
+
+      ⍝ the integer tolerance for arguments that must be integers is relative:
+      ⍝ 1E¯10×1⌈|A| (formerly an absolute 1E¯10, which is smaller than the
+      ⍝ rounding error of 2E7 computed as 1E7×(2⋆0.5)⋆2)
+      (1E7×(2⋆0.5)⋆2)⌽⍳5
+1 2 3 4 5
+
+
+      2.0000000001⌽⍳5
+3 4 5 1 2
+
+
+      2.000000001⌽⍳5
+DOMAIN ERROR
+      2.000000001⌽⍳5
+      ^          ^
+
+

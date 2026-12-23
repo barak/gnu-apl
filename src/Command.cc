@@ -546,9 +546,41 @@ check_EOC:
 
          if (token.get_tag() == TOK_ERROR)
             {
+              if (token.get_int_val() == E_COMMAND_PUSHED &&
+                  Workspace::SI_top()->get_safe_execution_depth())
+                 {
+                   // the ⍎ of the command ran in a function or lambda
+                   // called from B of ⎕EC/⎕EA (e.g. ⎕EC 'F' with F:
+                   // ⍎')CLEAR'): unwind to the ⎕EC/⎕EA frame, which refuses
+                   // the command like a ⍎ directly in B (Bugs43 #17)
+                   //
+                   while (!Workspace::SI_top()->is_safe_execution_start())
+                      {
+                        Workspace::SI_top()->escape();   // pop local vars
+                        Workspace::pop_SI(LOC);
+                      }
+                   goto check_EOC;
+                 }
+
               if (token.get_int_val() == E_COMMAND_PUSHED)
                  {
-                   Workspace::pop_SI(LOC);
+                   // the statement that executed the command (with ⍎) is
+                   // abandoned: unwind all of its frames, not only the
+                   // innermost one, e.g. also G in G → F → ⍎']NEXTFILE',
+                   // which stayed suspended without an error (Bugs42 #30).
+                   // ⍎ of a command runs in its caller's SI entry, so the
+                   // unwinding ends with (and includes) the immediate
+                   // execution entry of that statement: functions that
+                   // were suspended before it stay suspended (Bugs43 #7).
+                   //
+                   while (StateIndicator * si = Workspace::SI_top())
+                      {
+                        const bool last =
+                                   si->get_parse_mode() == PM_STATEMENT_LIST;
+                        si->escape();   // pop the local variables
+                        Workspace::pop_SI(LOC);
+                        if (last)   break;
+                      }
                    UCS_string pushed_command = Workspace::get_pushed_Command();
                    process_line(pushed_command, 0);
                    pushed_command.clear();

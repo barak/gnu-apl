@@ -143,6 +143,7 @@ sf( F12_LOGA           , "⍟"          ,          )
 pp( LVAL               , ---          ,          )
 qv( LX                 , "⎕LX"        ,          )
 st( LAMBDA             , "λ"          ,          )
+qv( LO                 , "⎕LO"        ,          )
                                     
 sf( F2_MEQU            , "≥"          , = 0x4D01 )   // M...
 sf( F12_MINUS          , "-"          ,          )
@@ -211,6 +212,7 @@ sf( F12_ROLL           , "?"          ,          )
 sf( F12_ROTATE         , "⌽"          ,          )
 sf( F12_ROTATE1        , "⊖"          ,          )
 qf( RVAL               , "⎕RVAL"      ,          )
+qv( RO                 , "⎕RO"        ,          )
                                     
 sf( OPER1_SCAN         , "\\"         , = 0x5301 )   // S...
 sf( OPER1_SCAN1        , "⍀"          ,          )

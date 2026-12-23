@@ -115,6 +115,72 @@ Value::Value(const Shape & sh, const char * loc)
    init_ravel();
 }
 //────────────────────────────────────────────────────────────────────────────
+template<typename T>
+void
+Value::init_char_ravel(ShapeItem N, const T & char_at)
+{
+   // the same result as next_ravel_Char() for every character followed by
+   // set_complete() and try_pack(), but without first making N CharCells
+   // and then packing them
+   //
+   // try_pack() would not pack (e.g. empty, which has only a prototype)
+   //
+   if (N == 0 || N < Quad_SYL::pack_min_length)
+      {
+        loop(l, N)   next_ravel_Char(char_at(l));
+        set_complete();
+        return;
+      }
+
+   // like try_pack(): 16 bit unless some character needs 32 bit
+   //
+bool wide = false;
+   loop(l, N)   if (char_at(l) > Unicode(0xFFFF))   { wide = true;   break; }
+
+   if (wide)
+      {
+        Unicode * dst = reinterpret_cast<Unicode *>(ravel.cells);
+        loop(l, N)   dst[l] = char_at(l);
+        commit_packed_chars(RPT_UNICODE32, N);
+      }
+   else
+      {
+        uint16_t * dst = reinterpret_cast<uint16_t *>(ravel.cells);
+        loop(l, N)   dst[l] = uint16_t(char_at(l));
+        commit_packed_chars(RPT_UNICODE16, N);
+      }
+
+   set_complete();
+}
+//────────────────────────────────────────────────────────────────────────────
+void
+Value::commit_packed_chars(RavelType t, ShapeItem N)
+{
+   Assert(t == RPT_UNICODE16 || t == RPT_UNICODE32);
+
+   // a heap ravel gets the vtable of its packed type. The placement new
+   // starts the lifetime of a new object, so the compiler may drop stores to
+   // the old one that precede it (-flifetime-dse): it must come FIRST, and
+   // the data members are set again after it.
+   //
+   if (ravel.cells != ravel.short_value)
+      {
+        Cell * const    cells       = ravel.cells;
+        const ShapeItem alloc_cells = ravel.alloc_cells;
+        const ShapeItem nz_subcells = ravel.nz_subcell_count;
+        if (t == RPT_UNICODE32)   new (&ravel) Char32Ravel();
+        else                      new (&ravel) Char16Ravel();
+        ravel.cells            = cells;
+        ravel.alloc_cells      = alloc_cells;
+        ravel.nz_subcell_count = nz_subcells;
+      }
+
+   ravel.valid_ravel_items = N;
+   ravel.fetcher = t == RPT_UNICODE32 ? &Ravel::char32_fetcher
+                                      : &Ravel::char16_fetcher;
+   flags.ravel_type = t;
+}
+//────────────────────────────────────────────────────────────────────────────
 Value::Value(const UCS_string & ucs, const char * loc)
    : DynamicObject(loc, &all_values)
 {
@@ -122,10 +188,8 @@ Value::Value(const UCS_string & ucs, const char * loc)
    ADD_EVENT(this, VHE_Create, 0, loc);
    init_ravel();
 
-   set_proto_Spc();                          // prototype
-   loop(l, ucs.size())   next_ravel_Char(ucs[l]);
-   set_complete();
-   try_pack();
+   set_proto_Spc();                          // prototype (if empty)
+   init_char_ravel(ucs.size(), [&ucs](ShapeItem l) { return ucs[l]; });
 }
 //────────────────────────────────────────────────────────────────────────────
 Value::Value(const UTF8_string & utf, const char * loc)
@@ -135,10 +199,9 @@ Value::Value(const UTF8_string & utf, const char * loc)
    ADD_EVENT(this, VHE_Create, 0, loc);
    init_ravel();
 
-   set_proto_Spc();                          // prototype
-   loop(l, utf.size())   next_ravel_Char(Unicode(utf[l] & 0xFF));
-   set_complete();
-   try_pack();
+   set_proto_Spc();                          // prototype (if empty)
+   init_char_ravel(utf.size(),
+                   [&utf](ShapeItem l) { return Unicode(utf[l] & 0xFF); });
 }
 //────────────────────────────────────────────────────────────────────────────
 Value::Value(const CDR_string & ui8, const char * loc)
@@ -148,12 +211,11 @@ Value::Value(const CDR_string & ui8, const char * loc)
    ADD_EVENT(this, VHE_Create, 0, loc);
    init_ravel();
 
-   set_proto_Spc();                          // prototype
+   set_proto_Spc();                          // prototype (if empty)
    // 0xFF: CDR_string is a std::string of (signed) chars, and a byte ≥ 128
    // must not become a negative Unicode (Bugs38 #37)
-   loop(l, ui8.size())   next_ravel_Char(Unicode(0xFF & ui8[l]));
-   set_complete();
-   try_pack();
+   init_char_ravel(ui8.size(),
+                   [&ui8](ShapeItem l) { return Unicode(0xFF & ui8[l]); });
 }
 //────────────────────────────────────────────────────────────────────────────
 Value::Value(const PrintBuffer & pb, const char * loc)
@@ -499,7 +561,8 @@ const ShapeItem dest_count  = element_count();
         const Cell & cell = get_wravel(c);
         if (cell.is_lval_cell())
            {
-             const Value * owner = cell.get_cell_owner();
+             const Value * owner = cell.get_lval_value()
+                                 ? cell.get_cell_owner() : 0;   // Bugs43 #26
              if (owner && owner->is_member() &&
                  !owner->is_writable_member_cell(cell.get_lval_value()))
                 {
@@ -637,7 +700,27 @@ const int src_incr  = (new_value_count == 1)  ? 0 : 1;
 
               Value_P right_sub;
               if (src.is_pointer_cell())   right_sub = src.get_pointer_value();
-              if (right_sub)
+
+              // a scalar selection of f¨ that is not a pick, e.g. the item
+              // 1⌷W of (1⌷¨V)←X: like (1⌷W)←⊃X[i], i.e. the item ⊃X[i] is
+              // scalar-extended if it has one element (LRM p. 43 rule 2),
+              // and a LENGTH ERROR otherwise (Bugs43 #18)
+              //
+              if (right_sub && left_sub->is_scalar() &&
+                  right_sub->element_count() != 1)
+                 {
+                   MORE_ERROR() << "(f Z)←B: expecting ⍴,B to be 1"
+                                   " (the number of selected items); ⍴,B is "
+                                << right_sub->element_count();
+                   LENGTH_ERROR;
+                 }
+              // a one-element item ⊃X[i] (e.g. ⊂9 8 of X←⊂⊂9 8) is extended
+              // over the selection of the item, like a simple one (LRM
+              // p. 43 rule 2, Bugs43 #29)
+              //
+              const bool extend = right_sub && right_sub->element_count() == 1;
+
+              if (right_sub && !left_sub->is_scalar() && !extend)
                  {
                    if (left_sub->get_rank() != right_sub->get_rank())
                       {
@@ -668,8 +751,9 @@ const int src_incr  = (new_value_count == 1)  ? 0 : 1;
                          // Otherwise use item s of src.
                          //
                          Cell right_cache;
-                         const Cell & right_cell = right_sub ?
-                                     right_sub->get_cravel(s, right_cache) : src;
+                         const Cell & right_cell = right_sub
+                               ? right_sub->get_cravel(extend ? 0 : s, right_cache)
+                               : src;
                          owner.depth_update_for_overwrite(target - owner.ravel.cells,
                                     right_cell.is_pointer_cell() ? 0 : -1);
                          const bool was_pointer = target->is_pointer_cell();
@@ -697,10 +781,14 @@ const int src_incr  = (new_value_count == 1)  ? 0 : 1;
 }
 //────────────────────────────────────────────────────────────────────────────
 Value_P
-Value::discarded_lval()
+Value::discarded_lval(const cValue * like)
 {
-Value_P Z(LOC);
-   Z->next_ravel_Lval(0, 0);
+   // with the shape of the fill item \b like (if any), so that a selection
+   // that needs its rank or axes, e.g. 2⊃¨ or ⌽[1]¨, can select from it
+   // (Bugs42 #26)
+   //
+Value_P Z = like ? Value_P(like->get_shape(), LOC) : Value_P(LOC);
+   loop(z, Z->nz_element_count())   new (&Z->get_wravel(z)) LvalCell(0, 0);
    Z->set_left_value();
    Z->set_lval_discard();
    Z->check_value(LOC);
@@ -1768,10 +1856,7 @@ const bool heap_ravel = ravel.cells != ravel.short_value;
              {
                auto dst = reinterpret_cast<uint32_t *>(ravel.cells);
                loop(i, N)   dst[i] = ravel.cells[i].get_char_value();
-               ravel.fetcher           = &Ravel::char32_fetcher;
-               ravel.valid_ravel_items = N;
-               flags.ravel_type = RPT_UNICODE32;
-               if (heap_ravel)   new (&ravel) Char32Ravel();
+               commit_packed_chars(RPT_UNICODE32, N);
              }
              return;
 
@@ -1779,10 +1864,7 @@ const bool heap_ravel = ravel.cells != ravel.short_value;
              {
                auto dst = reinterpret_cast<uint16_t *>(ravel.cells);
                loop(i, N)   dst[i] = uint16_t(ravel.cells[i].get_char_value());
-               ravel.fetcher           = &Ravel::char16_fetcher;
-               ravel.valid_ravel_items = N;
-               flags.ravel_type = RPT_UNICODE16;
-               if (heap_ravel)   new (&ravel) Char16Ravel();
+               commit_packed_chars(RPT_UNICODE16, N);
              }
              return;
 

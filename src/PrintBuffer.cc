@@ -1033,14 +1033,14 @@ vector<ShapeItem> chunk_lengths;
 
         chunk_lengths.reserve(max_breaks + 1);
 
-        // initialize chunk_lengths based on the first row of the PrintBuffer.
-        // All subsequent rows are aligned to the first row, therefore the
-        // first row can be taken as a prototype for all rows.
+        // initialize chunk_lengths. The rows are broken at the same
+        // columns, which must be blank in all rows (not only in the first
+        // row, since the items in a column are right-aligned and may have
+        // different widths).
         //
         for (int col = 0; col < total_width;)
             {
-              const ShapeItem chunk_len =
-                      get_line(0).compute_chunk_length(quad_PW, col);
+              const ShapeItem chunk_len = compute_chunk_length(quad_PW, col);
               chunk_lengths.push_back(chunk_len);
               col += chunk_len;
             }
@@ -1083,6 +1083,53 @@ vector<ShapeItem> chunk_lengths;
 
          out << endl;   // end of row
        }
+}
+//────────────────────────────────────────────────────────────────────────────
+int
+PrintBuffer::compute_chunk_length(int quad_PW, int col) const
+{
+   // the space available is ⎕PW for the first line or ⎕PW less the usual
+   // 6 space indentation for subsequent lines.
+   //
+const int chunk_len = col ? quad_PW - 6 : quad_PW;
+const int total_width = get_column_count();
+
+   // if the rest of the line (from col to the end of the line) is small,
+   //  then return the length of the rest.
+   //
+   if (col + chunk_len >= total_width)   return total_width - col;
+
+   // otherwise the rest does not fit into ⎕PW. Find the rightmost break
+   // position brk (i.e. the chunk is [col, brk) and the next chunk starts
+   // at brk) such that:
+   //
+   // 1. the last column of the chunk is blank in the first row (as it
+   //    always was), and
+   // 2. no item in any other row is split, i.e. in every row the column
+   //    before brk or the column at brk is blank.
+   //
+   // Testing only the first row (as before) split the numbers of other rows,
+   // since the items of a column are right-aligned (David Alden).
+   //
+   for (int brk = col + chunk_len; brk > col + 1; --brk)
+       {
+         if (!is_blank(buffer[0], brk - 1))   continue;   // 1. fails
+
+         bool splits = false;
+         for (int y = 1; y < get_row_count(); ++y)
+             {
+               const UCS_string & line = buffer[y];
+               if (is_blank(line, brk - 1) || is_blank(line, brk))   continue;
+               splits = true;
+               break;
+             }
+
+         if (!splits)   return brk - col;
+       }
+
+   // every break position splits some row. Break at chunk_len.
+   //
+   return chunk_len;
 }
 //────────────────────────────────────────────────────────────────────────────
 void

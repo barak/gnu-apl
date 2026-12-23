@@ -461,6 +461,21 @@ public:
    virtual bool is_near_int64_t() const
       { return false; }
 
+   /// True iff value is numeric and within the ABSOLUTE INTEGER_TOLERANCE
+   /// of an int. For selecting an integer algorithm in functions that are
+   /// also defined for non-integers (A∨B, A∧B, A!B): there a fractional part
+   /// is significant even for a large value, e.g. (1E15+0.5)∨3 is 0.5, not
+   /// 1, which the relative is_near_int() (meant for arguments that must
+   /// be integers) would give.
+   bool is_near_int_abs() const
+      { if (!is_near_int())   return false;
+        const APL_Float v = get_real_value();
+        return fabs(v - nearbyint(v)) < INTEGER_TOLERANCE; }
+
+   /// like is_near_int_abs(), but also within the int64_t range
+   bool is_near_int64_abs() const
+      { return is_near_int64_t() && is_near_int_abs(); }
+
    /// True iff value is near the integer 0 but not 0, e.g. 1E¯11. Such a
    /// value must not be snapped to 0 where a 0 changes the result (e.g.
    /// A!B, A∨B, A∧B; see Bugs31 #15 and Bugs37 #11).
@@ -517,6 +532,15 @@ public:
 
    /// Release content pointed to (complex, APL value)
    virtual void release(const char * loc) {}
+
+   /// the (relative) integer tolerance for \b value: INTEGER_TOLERANCE
+   /// (1E¯10) times max(1, |value|). An absolute 1E¯10 would be smaller
+   /// than the spacing of the doubles above about 1E6, so that a computed
+   /// integer with a rounding error (e.g. 1E7×(2⋆0.5)⋆2) would no longer be
+   /// considered integral. Only used for arguments that must be integers.
+   static APL_Float integer_tolerance(APL_Float value)
+      { const APL_Float mag = value < 0.0 ? -value : value;
+        return mag > 1.0 ? INTEGER_TOLERANCE * mag : INTEGER_TOLERANCE; }
 
    /// true iff value is close to 0 (within +- qct)
    static bool is_near_zero(APL_Float value)
@@ -713,10 +737,11 @@ public:
    /// @return -1 if i < f, 0 if i == f, 1 if i > f
    static int compare_int_float(APL_Integer i, APL_Float f);
 
-   /// ISO p. 19: A is integral (close to a Gaussian Integer) within qct
-   /// @param A  real value to test
+   /// true iff the residue quotient \b Q is integral within \b qct (absolute
+   /// window around every integer; near 0 the same rule as ⌊ and ⌈)
+   /// @param Q  real value to test
    /// @param qct  comparison tolerance (⎕CT)
-   static bool integral_within(APL_Float A, double qct);
+   static bool tolerantly_integral(APL_Float Q, double qct);
 
    /// true iff the quotient \b Q (of a residue) is a non-zero integer up to
    /// the rounding errors of its operands and of the division (Bugs38 #47)

@@ -698,13 +698,13 @@ DOMAIN ERROR+
       ⍝ trigger a domain error if new left arguments were implemented
       ⍝ without adding a testcase for them above
       ⍝
-      54 ⎕CR B
+      56 ⎕CR B
 DOMAIN ERROR+
-      54 ⎕CR B
+      56 ⎕CR B
       ^  ^
 
       )MORE
-A ⎕CR B with invalid subfunction A (=54)
+A ⎕CR B with invalid subfunction A (=56)
       →
 
       ⍝ 52 ⎕CR B: byte vector -> CRC32
