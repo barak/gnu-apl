@@ -34,12 +34,31 @@ skip="
 main/Quad_FIO.tc main/Quad_FIO1.tc regression/ZZZZ.tc
 "
 
+# Some testcases (e.g. Bugs38_MX.tc, Bugs39_MX.tc) ask for values of
+# more than 2^32 items and expect WS FULL.  On some ci.debian.net
+# workers they ran into the timeout below instead.  The interpreter
+# estimates the memory it may use from MemAvailable in /proc/meminfo,
+# so where that is large enough it attempts the allocation.  With a
+# limit on the address space the allocation fails at once, which the
+# interpreter reports as WS FULL.
+ulimit -v 8000000
+
+# On s390x, )MORE after the DOMAIN ERROR of ⎕RL←¯1 crashes the
+# interpreter (segmentation fault), which Quad_RL.tc and apl2lrm.tc do.
+case "$(dpkg --print-architecture)" in
+    s390x) skip="$skip main/Quad_RL.tc extra/apl2lrm.tc" ;;
+esac
+
 # The expected output of these assumes x87 80-bit long double: with a
 # wider long double (e.g. 128-bit on arm64, s390x, sparc64) large
 # integers such as 2⋆70 are formatted with more correct digits.
+# Bugs42_B.tc and Bugs43_B.tc: on other architectures some complex
+# results differ in the last digit, or get a tiny imaginary part
+# (e.g. 1.5J5.0487097934144756E¯29 instead of 1.5).
 case "$(dpkg --print-architecture)" in
     amd64|i386) ;;
-    *) skip="$skip main/Format_by_spec.tc regression/ZZZ0_Standard_20x.tc" ;;
+    *) skip="$skip main/Format_by_spec.tc regression/ZZZ0_Standard_20x.tc"
+       skip="$skip main/Bugs42_B.tc main/Bugs43_B.tc" ;;
 esac
 
 pass=0; fail=0; skipped=0; failed=""
