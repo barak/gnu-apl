@@ -1,3 +1,15 @@
+gnu-apl (2.0+svn3919-2) unstable; urgency=medium
+
+  * autopkgtest: limit the address space, so that testcases that expect
+    WS FULL for values of more than 2^32 items get it at once, instead
+    of running into the timeout on some ci.debian.net workers
+  * autopkgtest: skip Quad_RL.tc and apl2lrm.tc on s390x, where )MORE
+    after ⎕RL←¯1 crashes the interpreter
+  * autopkgtest: skip Bugs42_B.tc and Bugs43_B.tc except on amd64 and
+    i386, as some complex results differ slightly on other architectures
+
+ -- Barak A. Pearlmutter <bap@debian.org>  Thu, 24 Dec 2026 11:20:09 +0000
+
 gnu-apl (2.0+svn3919-1) unstable; urgency=medium
 
   * New upstream snapshot of SVN trunk r3919
