@@ -2428,6 +2428,26 @@ const int64_t used_memory
    //
 const int64_t limit = int64_t(Quad_WA::total_memory / 100) * Quad_WA::WA_scale;
 const int64_t avail = limit - used_memory;   // may be negative
+
+   // the ⎕SYL limit on the total ravel size, which init_ravel() would
+   // throw later anyway. Checked here, so that a value that exceeds the
+   // limit is WS FULL at once also on a machine with enough memory for it
+   // (where the allocation would otherwise take minutes or exhaust the
+   // machine). Compared without adding (requested_cell_count can be huge).
+   //
+   if (Quad_SYL::ravel_count_limit &&
+       requested_cell_count >
+          Quad_SYL::ravel_count_limit - ShapeItem(total_ravel_count))
+      {
+        Log(LOG_Value_alloc) CERR
+           << "    ⎕SYL ravel limit:  " << Quad_SYL::ravel_count_limit
+           << " cells" << endl
+           << "    total_ravel_count: " << total_ravel_count << " cells" << endl
+           << "    new cell_count:    " << requested_cell_count
+           << " cells at " << loc << endl;
+        return true;
+      }
+
    if (avail > Quad_WA::WA_margin &&
        requested_cell_count < (avail - Quad_WA::WA_margin) / ShapeItem(sizeof(Cell)))
       return false;   // OK

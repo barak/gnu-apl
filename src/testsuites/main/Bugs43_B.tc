@@ -5,8 +5,9 @@
       ⎕PP←17
 
 
-      A←1.5J1E¯12 ◊ B←1.5J¯1E¯12 ◊ (A∧B) (B∧A) ((A∧B)=B∧A)
-1.5 1.5 1
+      ⍝ the imaginary part 0 of A∧B has a tiny residue with FMA: compare
+      A←1.5J1E¯12 ◊ B←1.5J¯1E¯12 ◊ ((A∧B)=1.5) ((B∧A)=1.5) ((A∧B)=B∧A)
+1 1 1
 
 
       A←2J1E¯12 ◊ B←¯2J3E¯12 ◊ (A∧B) (B∧A) ((A∧B)=B∧A)

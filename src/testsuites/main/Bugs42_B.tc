@@ -221,8 +221,9 @@ F
 
 
 
-      1E308J1E308÷0.6J0.8
-1.4000000000000001E308J¯2.0000000000000007E307
+      ⍝ the last digit of the exact 1.4E308J¯2E307 depends on FMA: compare
+      1.4E308J¯2E307 = 1E308J1E308÷0.6J0.8
+1
 
 
 
