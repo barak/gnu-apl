@@ -348,10 +348,17 @@ A ⎕MX.homogeneous_matrix B: 3-element vectors A and B expected.
 
 
 
+      ⍝ ⎕SYL[3;2]: WS FULL at once, also on a machine with enough memory
+      ⎕SYL[3;2]←1000000000
+
+
       4294967298 ⎕MX[12] 1 2 3
 WS FULL+
       4294967298 ⎕MX[12]1 2 3
       ^          ^
+
+
+      ⎕SYL[3;2]←0
 
 
       10 ⎕MX[12] ⍳11
