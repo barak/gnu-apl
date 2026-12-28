@@ -24,6 +24,10 @@
 
 
 
+      ⍝ ⎕SYL[3;2]: WS FULL at once, also on a machine with enough memory
+      ⎕SYL[3;2]←1000000000
+
+
       Z←4294967298 ⎕MX[12] 1 2 3
 WS FULL+
       Z←4294967298 ⎕MX[12]1 2 3
@@ -42,6 +46,9 @@ WS FULL+
 
       )MORE
 WS FULL detected by Value::check_WS_FULL()
+
+
+      ⎕SYL[3;2]←0
 
 
 
@@ -278,10 +285,17 @@ DOMAIN ERROR+
 
 
 
+      ⍝ ⎕SYL[3;2]: WS FULL at once, also on a machine with enough memory
+      ⎕SYL[3;2]←1000000000
+
+
       ⍴4294967298 ⎕MX[10] 1
 WS FULL+
       ⍴4294967298 ⎕MX[10]1
        ^          ^
+
+
+      ⎕SYL[3;2]←0
 
 
 

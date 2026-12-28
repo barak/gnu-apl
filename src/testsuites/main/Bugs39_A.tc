@@ -310,10 +310,17 @@ DOMAIN ERROR+
 
 
 
+      ⍝ ⎕SYL[3;2]: WS FULL at once, also on a machine with enough memory
+      ⎕SYL[3;2]←1000000000
+
+
       Z39←('gui_driver: ASCII' 'terminal_rows: 65536' 'terminal_cols: 65537') ⎕PLOT 1 2 3 4
 WS FULL+
       Z39←'gui_driver: ASCII' 'terminal_rows: 65536' 'terminal_cols: 65537' ⎕PLOT 1 2 3 4
           ^                                                                 ^
+
+
+      ⎕SYL[3;2]←0
 
 
 
