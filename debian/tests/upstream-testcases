@@ -41,7 +41,19 @@ main/Quad_FIO.tc main/Quad_FIO1.tc regression/ZZZZ.tc
 # so where that is large enough it attempts the allocation.  With a
 # limit on the address space the allocation fails at once, which the
 # interpreter reports as WS FULL.
-ulimit -v 8000000
+limit=8000000
+ulimit -v $limit
+
+# Bugs39_MX.tc also checks what )MORE says after such a WS FULL.  Where
+# MemAvailable exceeds the limit above, the interpreter's estimate lets
+# the request through, the allocation fails, and )MORE reports the
+# failed allocation instead of the expected text.  (The interpreter
+# itself warns that a memory limit below its estimate could cause
+# improper WS FULL handling.)
+avail=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
+if [ "${avail:-0}" -gt $limit ]; then
+    skip="$skip main/Bugs39_MX.tc"
+fi
 
 # On s390x, )MORE after the DOMAIN ERROR of ⎕RL←¯1 crashes the
 # interpreter (segmentation fault), which Quad_RL.tc and apl2lrm.tc do.
@@ -54,9 +66,12 @@ esac
 # integers such as 2⋆70 are formatted with more correct digits.
 # Bugs42_B.tc and Bugs43_B.tc: on other architectures some complex
 # results differ in the last digit, or get a tiny imaginary part
-# (e.g. 1.5J5.0487097934144756E¯29 instead of 1.5).
+# (e.g. 1.5J5.0487097934144756E¯29 instead of 1.5).  On i386, Bugs43_B.tc
+# shows that difference too, and in MatrixProduct.tc a residual of the
+# size of the rounding error differs.
 case "$(dpkg --print-architecture)" in
-    amd64|i386) ;;
+    amd64) ;;
+    i386) skip="$skip main/Bugs43_B.tc extra/MatrixProduct.tc" ;;
     *) skip="$skip main/Format_by_spec.tc regression/ZZZ0_Standard_20x.tc"
        skip="$skip main/Bugs42_B.tc main/Bugs43_B.tc" ;;
 esac
@@ -79,7 +94,13 @@ for suite in extra main regression invariants; do
         else
             fail=$((fail+1)); failed="$failed $suite/$name"
             echo "FAIL: $suite/$name"
-            cat "$tc.log" 2>/dev/null | tail -n 40
+            # the differences (each with the input line before it), then
+            # the end of the log
+            if [ -f "$tc.log" ]; then
+                grep -a -B1 -A2 '^apl: ' "$tc.log" | head -n 60
+                echo "---- end of $tc.log:"
+                tail -n 40 "$tc.log"
+            fi
         fi
     done
 done
