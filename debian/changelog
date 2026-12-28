@@ -1,14 +1,16 @@
-gnu-apl (2.0+svn3919-3) UNRELEASED; urgency=medium
+gnu-apl (2.0+svn3920-1) unstable; urgency=medium
 
-  * autopkgtest: skip Bugs39_MX.tc where MemAvailable exceeds the
-    address space limit, as )MORE then reports the failed allocation
-    instead of the expected text
-  * autopkgtest: on i386, skip Bugs43_B.tc and MatrixProduct.tc, where
-    some complex results differ slightly
+  * New upstream snapshot of SVN trunk r3920
+  * autopkgtest: no longer limit the address space, nor skip Bugs42_B.tc
+    and Bugs43_B.tc off amd64 and i386, as upstream's testcases now set
+    a limit before asking for huge values, and no longer depend on
+    whether the compiler uses FMA
+  * autopkgtest: skip MatrixProduct.tc on i386, where a complex residual
+    of the size of the rounding error differs
   * autopkgtest: show the differences of failing testcases, not only the
     end of their logs
 
- -- Barak A. Pearlmutter <bap@debian.org>  Mon, 28 Dec 2026 12:37:11 +0000
+ -- Barak A. Pearlmutter <bap@debian.org>  Mon, 28 Dec 2026 18:31:06 +0000
 
 gnu-apl (2.0+svn3919-2) unstable; urgency=medium
 
